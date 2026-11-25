@@ -1,0 +1,8 @@
+#!/bin/sh
+# Project-local shell wrapper.
+# Puts the project's node_modules/.bin (OpenSpec CLI, Next.js, etc.) on PATH
+# so OpenCode skills that call `openspec ...` work without a global install.
+PROJECT_ROOT="/Users/mac/Documents/SAMS/SMART-APPOINMENT-MANAGEMENT-SYSTEM-"
+PATH="$PROJECT_ROOT/node_modules/.bin:$PATH"
+export PATH
+exec /bin/zsh "$@"

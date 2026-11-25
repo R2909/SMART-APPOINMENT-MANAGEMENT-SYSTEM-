@@ -1,0 +1,21 @@
+# dependencies
+node_modules
+
+# next.js
+.next
+next-env.d.ts
+
+# local env files (keep .env.example committed)
+.env*.local
+
+# build artifacts
+*.tsbuildinfo
+
+# code intelligence index (rebuild with `npm run codegraph:index`)
+.codegraph/
+
+# vercel
+.vercel
+
+# logs
+*.log
