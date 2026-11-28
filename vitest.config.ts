@@ -1,0 +1,42 @@
+import path from "node:path";
+
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [react()],
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./tests/setup.ts"],
+    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html"],
+      include: ["lib/**/*.ts"],
+      exclude: [
+        "lib/i18n/**",
+        "lib/data/**",
+        "lib/domain/types.ts",
+        "lib/supabase/**",
+        "lib/repositories/supabase/**",
+      ],
+      thresholds: {
+        // Critical correctness paths are gated. The Supabase adapter is covered
+        // by pgTAP against a real database, not by jsdom unit tests.
+        "lib/services/booking.ts": { lines: 75 },
+        "lib/services/availability.ts": { lines: 85 },
+        "lib/events/**": { lines: 90 },
+        "lib/notifications/**": { lines: 85 },
+        "lib/ai/**": { lines: 70 },
+      },
+    },
+  },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "."),
+      // Server-only modules are imported by services; tests run in Node/jsdom.
+      "server-only": path.resolve(__dirname, "tests/mocks/server-only.ts"),
+    },
+  },
+});

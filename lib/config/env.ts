@@ -1,0 +1,114 @@
+import "server-only";
+
+import { z } from "zod";
+
+/**
+ * Server-side environment configuration.
+ *
+ * This module is server-only: never import it from a Client Component. Values
+ * are parsed once at module load so a misconfigured deployment fails fast with
+ * a readable message instead of surfacing `undefined` deep inside a service.
+ *
+ * `NODE_ENV` is read from the process (Next.js sets it), everything else falls
+ * back to sensible local-demo defaults.
+ */
+
+const emptyToUndefined = (value: unknown): unknown =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
+const optionalString = z.preprocess(emptyToUndefined, z.string().trim().optional());
+
+const envSchema = z.object({
+  NODE_ENV: z.string().default("development"),
+  DATA_SOURCE: z.preprocess(
+    emptyToUndefined,
+    z.enum(["static", "supabase"]).default("static"),
+  ),
+  AUTH_SECRET: optionalString,
+  CLINIC_TIMEZONE: z.string().trim().min(1).default("Asia/Riyadh"),
+  SECONDARY_TIMEZONE: z.string().trim().min(1).default("Europe/Istanbul"),
+  CANCELLATION_CUTOFF_HOURS: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(24),
+  LEAD_TIME_HOURS: z.coerce.number().int().nonnegative().default(2),
+  NEXT_PUBLIC_APP_URL: z
+    .string()
+    .trim()
+    .min(1)
+    .default("http://localhost:3000"),
+  NEXT_PUBLIC_SUPABASE_URL: optionalString,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: optionalString,
+  SUPABASE_SERVICE_ROLE_KEY: optionalString,
+  SUPABASE_PROJECT_ID: optionalString,
+  DATABASE_URL: optionalString,
+  DIRECT_URL: optionalString,
+  OPENAI_API_KEY: optionalString,
+  OPENAI_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
+  GEMINI_API_KEY: optionalString,
+  GEMINI_MODEL: z.string().trim().min(1).default("gemini-2.0-flash"),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+function parseEnv(): Env {
+  const result = envSchema.safeParse(process.env);
+  if (!result.success) {
+    const details = result.error.issues
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+      .join("\n");
+    throw new Error(`Invalid environment configuration:\n${details}`);
+  }
+  return result.data;
+}
+
+const parsed = parseEnv();
+
+if (
+  parsed.DATA_SOURCE === "supabase" &&
+  (!parsed.NEXT_PUBLIC_SUPABASE_URL || !parsed.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+) {
+  throw new Error(
+    "DATA_SOURCE=supabase requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. " +
+      "Set both variables or switch DATA_SOURCE=static.",
+  );
+}
+
+if (
+  parsed.DATA_SOURCE === "supabase" &&
+  !parsed.SUPABASE_SERVICE_ROLE_KEY
+) {
+  throw new Error(
+    "DATA_SOURCE=supabase requires SUPABASE_SERVICE_ROLE_KEY for the notification " +
+      "outbox and seed scripts. It must stay server-only; never expose it to the browser.",
+  );
+}
+
+// `next build` evaluates server modules but does not serve requests. Allow a
+// secret-less build (useful for public CI / fresh clones); the runtime still
+// fails fast below because NEXT_PHASE is unset when the server starts.
+const isProductionBuild = process.env.NEXT_PHASE === "phase-production-build";
+
+if (
+  parsed.NODE_ENV === "production" &&
+  parsed.DATA_SOURCE === "static" &&
+  !isProductionBuild
+) {
+  const secret = parsed.AUTH_SECRET;
+  if (
+    !secret ||
+    secret.length < 32 ||
+    secret === "change-me-to-a-long-random-string"
+  ) {
+    throw new Error(
+      "AUTH_SECRET is required in production when DATA_SOURCE=static and must be a " +
+        "random value of at least 32 characters. Generate one with `openssl rand -base64 32` " +
+        "or switch DATA_SOURCE=supabase.",
+    );
+  }
+}
+
+export const env: Env = parsed;
+
+export const isSupabaseMode = env.DATA_SOURCE === "supabase";

@@ -1,21 +1,47 @@
-# dependencies
-node_modules
+# =============================================================================
+# Smart Appointments — public repository ignore rules
+# Keep only application code, tests, public docs, and config templates.
+# Everything related to agents, specs, internal planning, and secrets stays local.
+# =============================================================================
 
-# next.js
-.next
-next-env.d.ts
-
-# local env files (keep .env.example committed)
-.env*.local
-
-# build artifacts
+# --- dependencies / build ----------------------------------------------------
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
 *.tsbuildinfo
+next-env.d.ts
+.vercel/
 
-# code intelligence index (rebuild with `npm run codegraph:index`)
+# --- environment / secrets ---------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# --- Supabase local state (migrations and app clients stay tracked) ----------
+.supabase/
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+
+# --- internal agent / workspace tooling --------------------------------------
+.agents/
+.agent/
+.opencode/
 .codegraph/
+openspec/
+.github/
+opencode.json
 
-# vercel
-.vercel
+# --- private inputs / requirements / internal planning -----------------------
+info/
+docs/
+PIPELINE.md
 
-# logs
+# --- logs / OS ---------------------------------------------------------------
 *.log
+npm-debug.log*
+.DS_Store
