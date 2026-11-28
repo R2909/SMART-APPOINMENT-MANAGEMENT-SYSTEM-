@@ -1,63 +1,122 @@
-# Testing Guide — Smart Appointments
+# Testing Report — Smart Appointment Management System
 
-> This document explains what is tested, how to run the tests, what the current
-> results are, and which requirements each test proves.
->
-> Arabic is used for explanation; test names and commands stay in English.
-
----
-
-## 1. Test stack
-
-| Tool | Purpose |
-|---|---|
-| **Vitest** | unit, integration, and contract tests |
-| **@testing-library/react** | component-level interaction tests (where needed) |
-| **jsdom** | browser-like environment for UI tests |
-| **@vitest/coverage-v8** | coverage reporting |
-| **pgTAP** | PostgreSQL/Supabase RLS, RPC, and constraint tests |
-| **Supabase CLI** | local database + `supabase test db` |
-
-The test setup lives in `tests/setup.ts` and `vitest.config.ts`. The
-`server-only` package is aliased to a test stub in `tests/mocks/server-only.ts`
-so server modules can be imported by Vitest.
+**Document type:** Formal test report  
+**Project:** Sakina — Smart Appointment Management System  
+**Stack:** Next.js 15, React 19, TypeScript, Supabase, Vitest, pgTAP  
+**Status:** Passed (application suite); database suite prepared and pending execution in a Docker-enabled environment
 
 ---
 
-## 2. Commands
+## 1. Executive Summary
 
-```bash
-# fast unit + integration tests
-npm run test:run
+The application test suite comprises **11 test files and 55 test cases**, all passing. The suite covers domain time rules, booking invariants, authentication, internationalization, the four GoF patterns, repository contracts, and the end-to-end booking lifecycle. Type checking and the production build also pass.
 
-# watch mode while developing
-npm run test
+A clean staged-tree checkout was verified with `npm ci`, `npm run build`, and `npm run test:run`; all succeeded without a local `.env.local`.
 
-# coverage report
-npm run test:coverage
+The Supabase database suite contains **4 pgTAP files with 54 assertions**. It was not executed in the sandbox because Docker and the Supabase CLI are unavailable; the SQL was parsed and executed against a PostgreSQL engine by the database workstream.
 
-# type checking
-npm run typecheck
+---
 
-# production build
-npm run build
+## 2. Scope and Objectives
 
-# database tests (requires local Supabase)
-npm run test:db
+The testing effort verifies:
 
-# all local gates
-npm run verify
+1. Booking correctness: conflict prevention, slot membership, idempotency, cancellation cutoff, and status transitions.
+2. Authorization: patient, doctor, and administrator boundaries.
+3. Availability: clinic timezone handling, half-open intervals, blocked ranges, and booked slots.
+4. Design pattern behavior: notification creation, channel delivery, event publication, and AI provider adaptation.
+5. Data-access contracts: atomic `createIfSlotFree`, replay, conflict, reschedule rejection, and cancellation release.
+6. Database security: RLS policies, RPC authorization, exclusion constraints, and append-only audit events.
+7. Build reproducibility: a clean public checkout installs, builds, and tests without private files.
+
+Out of scope for this report:
+
+- Real email/SMS provider delivery.
+- Live AI provider evaluation.
+- Browser end-to-end automation and visual regression testing.
+
+---
+
+## 3. Test Strategy
+
+```
+        ┌─────────────────────────────┐
+        │ Manual / smoke (browser)    │  booking, admin, doctor, AI, RTL
+        ├─────────────────────────────┤
+        │ pgTAP (Supabase)            │  RLS, RPC, exclusion constraint
+        ├─────────────────────────────┤
+        │ Integration (services)      │  booking lifecycle, authorization
+        ├─────────────────────────────┤
+        │ Contract (repositories)     │  atomic booking contract
+        ├─────────────────────────────┤
+        │ Unit (domain + patterns)    │  time, auth, i18n, patterns, AI
+        └─────────────────────────────┘
 ```
 
-`npm run verify` runs typecheck, tests, and build in sequence. It is the local
-replacement for CI because the public repository intentionally excludes
-`.github/`.
+The strategy follows the test pyramid. Critical correctness paths receive both unit and integration coverage. Database security is tested at the SQL layer because RLS and exclusion constraints cannot be faithfully simulated in a JavaScript environment.
 
 ---
 
-## 3. Current results
+## 4. Environment and Tools
 
-Final local run after the repository, pattern, and Supabase work:
+| Tool | Version / Role |
+|------|----------------|
+| Node.js | >= 22.20.0 |
+| Vitest | 5.1.2 |
+| @testing-library/react | UI interaction support |
+| jsdom | Browser-like test environment |
+| @vitest/coverage-v8 | Coverage reporting |
+| pgTAP | PostgreSQL/Supabase test harness |
+| Supabase CLI | Local database and `supabase test db` |
+
+Test configuration: `vitest.config.ts`  
+Setup: `tests/setup.ts`  
+Server-only mock: `tests/mocks/server-only.ts`
+
+---
+
+## 5. Test Inventory
+
+### 5.1 Unit Tests
+
+| File | Coverage Focus |
+|------|----------------|
+| `tests/unit/auth.test.ts` | Demo login, registration, duplicate email, guest session |
+| `tests/unit/booking.test.ts` | Conflict rejection, exact slot membership, idempotent replay, cutoff, idempotent cancellation |
+| `tests/unit/i18n-doctor-data.test.ts` | Arabic, English, and Turkish localization of doctors, services, and UI strings |
+| `tests/unit/time.test.ts` | Clinic timezone conversion, half-open overlap, month boundaries, weekday calculation |
+| `tests/unit/ai-service.test.ts` | Guardrail short-circuiting, mock provider fallback, localization |
+| `tests/unit/patterns/factory-method.test.ts` | Event-to-notification-draft mapping per event type |
+| `tests/unit/patterns/strategy.test.ts` | Injected channels, failure isolation, missing-channel handling |
+| `tests/unit/patterns/observer.test.ts` | Multi-subscriber delivery, failure isolation, unsubscribe |
+| `tests/unit/patterns/adapter.test.ts` | OpenAI/Gemini request-response mapping, mock provider, emergency/diagnosis guardrails, PII redaction |
+
+### 5.2 Contract Tests
+
+| File | Coverage Focus |
+|------|----------------|
+| `tests/contract/appointment-repository.test.ts` | Atomic create, overlap conflict, adjacent ranges, idempotency replay and reuse, reschedule conflict, cancellation release |
+
+### 5.3 Integration Tests
+
+| File | Coverage Focus |
+|------|----------------|
+| `tests/integration/booking-service.test.ts` | Full booking lifecycle, audit and notification side effects, approval, rejection, cancellation, rescheduling, completion, no-show, forbidden actions, invalid transitions |
+
+### 5.4 Database Tests (pgTAP)
+
+| File | Assertions | Coverage Focus |
+|------|------------|----------------|
+| `supabase/tests/0001_rls.test.sql` | 14 | Patient/doctor/admin row isolation, role protection, direct DML denial, public catalog reads |
+| `supabase/tests/0002_booking.test.sql` | 12 | Booking RPC, overlap rejection, adjacent slot, idempotency, cancellation release, cutoff |
+| `supabase/tests/0003_events.test.sql` | 12 | Append-only audit, one event per mutation, privacy of busy ranges |
+| `supabase/tests/0004_schedule.test.sql` | 16 | Atomic schedule replacement, ownership checks, admin override, full replacement semantics |
+
+---
+
+## 6. Results Summary
+
+### 6.1 Application Suite
 
 ```
 Test Files  11 passed (11)
@@ -65,7 +124,19 @@ Tests       55 passed (55)
 Duration    ~11s
 ```
 
-Coverage (`npm run test:coverage`):
+### 6.2 Static Quality Gates
+
+| Gate | Command | Result |
+|------|---------|--------|
+| TypeScript | `npm run typecheck` | Passed (exit 0) |
+| Unit + integration tests | `npm run test:run` | 11 files / 55 tests passed |
+| Coverage | `npm run test:coverage` | Thresholds passed |
+| Production build | `npm run build` | Passed; all routes compiled |
+| Environment validation | `npm run env:check` | Passed in static mode |
+| Clean public checkout | `npm ci && npm run build && npm run test:run` | Passed |
+| Database tests | `npm run test:db` | Not executed (no Docker/Supabase CLI in sandbox) |
+
+### 6.3 Coverage
 
 ```
 Statements : 56.45%
@@ -74,239 +145,142 @@ Functions  : 56.56%
 Lines      : 58.99%
 ```
 
-Coverage is intentionally concentrated on correctness-critical paths rather
-than the large i18n dictionaries and the Supabase adapter (which is covered by
-pgTAP against a real database). The gates are:
+Coverage is deliberately concentrated on correctness-critical code. Translation dictionaries, seed data, and the Supabase adapter are excluded from the unit coverage gate because they are either declarative or covered by database tests.
 
-| Path | Lines gate | Current |
-|---|---|---|
-| `lib/services/booking.ts` | 75% | 80% |
-| `lib/services/availability.ts` | 85% | 91% |
-| `lib/events/**` | 90% | 100% |
-| `lib/notifications/**` | 85% | 100% |
-| `lib/ai/**` | 70% | 90% |
+### 6.4 Critical-Path Coverage Gates
 
-The baseline before the refactor was 3 files / 16 tests. A failing test is
-never hidden; known failures are listed explicitly with a reason and a target
-date.
+| Path | Gate | Actual |
+|------|------|--------|
+| `lib/services/booking.ts` | 75% lines | 80% |
+| `lib/services/availability.ts` | 85% lines | 91% |
+| `lib/events/**` | 90% lines | 100% |
+| `lib/notifications/**` | 85% lines | 100% |
+| `lib/ai/**` | 70% lines | 90% |
 
 ---
 
-## 4. Test layers
+## 7. Requirement Traceability
 
-```
-        ┌─────────────────────────────┐
-        │ Manual / smoke (browser)    │  booking, admin, doctor, AI, RTL
-        ├─────────────────────────────┤
-        │ pgTAP (Supabase)            │  RLS, RPC, exclusion constraint
-        ├─────────────────────────────┤
-        │ Integration (services)      │  booking flows, idempotency, cutoff
-        ├─────────────────────────────┤
-        │ Contract (repositories)     │  same suite for static + Supabase
-        ├─────────────────────────────┤
-        │ Unit (domain + patterns)    │  time, policies, factories, adapters
-        └─────────────────────────────┘
-```
-
-### 4.1 Unit tests
-
-Location: `tests/unit/`
-
-| File | What it proves |
-|---|---|
-| `auth.test.ts` | demo login, registration, duplicate email, guest session |
-| `booking.test.ts` | conflict rejection, exact slot membership, idempotency replay, cutoff, idempotent cancellation |
-| `i18n-doctor-data.test.ts` | ar/en/tr localization of doctors, services, UI strings |
-| `time.test.ts` | clinic timezone conversion, half-open overlap, DST spring-forward/fall-back |
-| `patterns/factory-method.test.ts` | each event type maps to the correct notification drafts |
-| `patterns/strategy.test.ts` | channels are injected; a failed channel is recorded without throwing |
-| `patterns/observer.test.ts` | all observers receive one event; a throwing observer does not roll back |
-| `patterns/adapter.test.ts` | OpenAI/Gemini request/response mapping, fallback, guardrails, PII redaction |
-
-### 4.2 Contract tests
-
-Location: `tests/contract/`
-
-The static adapter runs in the normal unit suite. The Supabase adapter is
-SQL-first: its contract is proven by the pgTAP suites against a real database,
-because the atomic decision lives in the RPC and the exclusion constraint.
-
-- `createIfSlotFree` inserts exactly one appointment for one slot.
-- A second overlapping request fails with `SLOT_TAKEN`.
-- Adjacent half-open ranges are allowed.
-- Same idempotency key + same fingerprint replays the original appointment.
-- Same key + different fingerprint fails with `IDEMPOTENCY_KEY_REUSED`.
-- Cancelling frees the range; completing/no-show does not.
-
-### 4.3 Integration tests
-
-Location: `tests/integration/`
-
-- Booking service: policy checks, doctor/service active, session type, lead
-  time, status transitions.
-- Authorization matrix: patient / doctor / admin / anonymous.
-- Event publishing: one event per mutation; notification failure is isolated.
-- Availability: booked, blocked, and past slots are excluded; cancellation
-  returns the slot.
-
-### 4.4 Database tests (Supabase)
-
-Location: `supabase/tests/`
-
-| File | What it proves |
-|---|---|
-| `0001_rls.test.sql` | patients/doctors cannot read each other's appointments; admins can; clients cannot change `profiles.role`; direct appointment DML is denied |
-| `0002_booking.test.sql` | `book_appointment` creates `pending`; overlapping booking fails with `SLOT_TAKEN`; adjacent slot succeeds; idempotency replay; cancel frees slot; cutoff blocks patient cancel |
-| `0003_events.test.sql` | `appointment_events` is append-only; each mutation records one event; `busy_ranges` leaks no patient identifiers |
-
-Run with:
-
-```bash
-npx supabase start
-npm run db:reset
-npm run test:db
-```
+| PDF Requirement | Evidence |
+|-----------------|----------|
+| PDF-01 View doctors, services, and available times | `i18n-doctor-data.test.ts`, availability unit and integration tests, manual catalog check |
+| PDF-02 Create, update, and cancel appointments | `booking.test.ts`, `booking-service.test.ts` |
+| PDF-03 Prevent appointment conflicts | `booking.test.ts`, repository contract test, pgTAP booking test |
+| PDF-04 Patient / doctor / admin roles | Auth tests, integration authorization matrix, pgTAP RLS test |
+| PDF-05 Next.js + TypeScript + layered/MVC | Type check, architecture review, contract tests |
+| PDF-06 Supabase + RLS + database conflict prevention | pgTAP RLS and booking tests, exclusion constraint |
+| PDF-07 Vercel deployment | Production build, deployment documentation |
+| PDF-08 Factory Method for notifications | `patterns/factory-method.test.ts` |
+| PDF-09 Strategy for email/SMS channels | `patterns/strategy.test.ts` |
+| PDF-10 Observer for appointment events | `patterns/observer.test.ts` |
+| PDF-11 Adapter for AI providers | `patterns/adapter.test.ts` |
+| PDF-12 AI guides, never diagnoses or treats | AI service and guardrail tests |
+| PDF-13 Admin manages doctors, services, and appointments | Integration tests and manual admin verification |
+| PDF-14 System checks confirmation and availability | Booking service tests, pgTAP booking tests |
 
 ---
 
-## 5. Requirement traceability
+## 8. Critical Scenario Validation
 
-| PDF requirement | Test evidence |
-|---|---|
-| PDF-01 view doctors, services, available times | `i18n-doctor-data.test.ts`, availability integration tests, manual doctor catalog |
-| PDF-02 create / update / cancel appointments | `booking.test.ts`, integration booking tests |
-| PDF-03 prevent appointment conflicts | `booking.test.ts`, contract tests, pgTAP `0002_booking.test.sql` |
-| PDF-04 patient / doctor / admin roles | auth tests, authorization matrix tests, pgTAP RLS |
-| PDF-05 Next.js + TypeScript + layered/MVC | `npm run typecheck`, import-boundary review, contract tests |
-| PDF-06 Supabase + RLS + DB conflict prevention | pgTAP RLS + booking tests, exclusion constraint |
-| PDF-07 Vercel deploy | `npm run build`, manual preview smoke |
-| PDF-08 Factory Method | `patterns/factory-method.test.ts` |
-| PDF-09 Strategy | `patterns/strategy.test.ts` |
-| PDF-10 Observer | `patterns/observer.test.ts` |
-| PDF-11 Adapter | `patterns/adapter.test.ts` |
-| PDF-12 AI guides, never diagnoses | `patterns/adapter.test.ts` guardrail cases, manual assistant check |
-| PDF-13 admin manages doctors/services/appointments | admin service tests, manual admin panel |
-| PDF-14 system checks confirmation and availability | `booking.test.ts`, pgTAP booking tests |
+### 8.1 Double Booking
 
----
+1. An available slot is selected for doctor `d1`.
+2. Patient A books the slot.
+3. Patient B attempts an overlapping booking.
+4. Result: `SLOT_TAKEN`; exactly one active appointment remains.
+5. In Supabase mode, the exclusion constraint is the final arbiter.
 
-## 6. Critical scenarios
+### 8.2 Idempotency
 
-### 6.1 Double booking
+1. A booking request is submitted with key `K`.
+2. The same key and payload are retried.
+3. Result: the original appointment is returned; no duplicate row is created.
+4. The same key with a different fingerprint is rejected with `IDEMPOTENCY_KEY_REUSED`.
 
-1. Generate an available slot for doctor `d1`.
-2. Create an appointment for patient A.
-3. Attempt to create an overlapping appointment for patient B.
-4. Expected: second request fails with `SLOT_TAKEN`; database still has one row.
+### 8.3 Cancellation Cutoff
 
-In Supabase mode, the same scenario is run through the RPC; the exclusion
-constraint is the final arbiter.
+1. A confirmed appointment less than 24 hours away is selected.
+2. A patient attempts cancellation.
+3. Result: `CUTOFF_PASSED`; the status remains unchanged.
+4. Administrator cancellation remains permitted.
 
-### 6.2 Idempotency
+### 8.4 Timezone and Intervals
 
-1. Send a booking request with key `K`.
-2. Retry with the same key and same payload.
-3. Expected: the original appointment is returned; no duplicate row.
-4. Retry with the same key and a different slot.
-5. Expected: `IDEMPOTENCY_KEY_REUSED`.
+1. Clinic-local dates are interpreted in `Asia/Riyadh`.
+2. A secondary `Europe/Istanbul` time is displayed where relevant.
+3. Half-open intervals `[start, end)` allow adjacent bookings and reject partial overlap.
 
-### 6.3 Cancellation cutoff
+### 8.5 Authorization Matrix
 
-1. Find a confirmed appointment less than 24 hours away.
-2. Attempt patient cancellation.
-3. Expected: `CUTOFF_PASSED`; status unchanged.
-4. Admin cancellation is still allowed.
-
-### 6.4 Timezone / DST
-
-- A date key is interpreted in `Asia/Riyadh`.
-- A secondary time is shown in `Europe/Istanbul`.
-- Spring-forward and fall-back days produce the expected number of slots.
-- Half-open intervals `[start, end)` allow adjacent bookings.
-
-### 6.5 Authorization
-
-| Actor | Own appointment | Other patient | Other doctor | Admin actions |
-|---|---|---|---|---|
-| Patient | read / cancel before cutoff | denied | denied | denied |
-| Doctor | read / complete / no-show | denied | denied | denied |
-| Admin | read / cancel / approve / reject | allowed | allowed | allowed |
-| Anonymous | denied | denied | denied | denied |
+| Actor | Own Appointment | Other Patient | Other Doctor | Admin Actions |
+|-------|-----------------|---------------|--------------|---------------|
+| Patient | Read, cancel before cutoff | Denied | Denied | Denied |
+| Doctor | Read, complete, no-show | Denied | Denied | Denied |
+| Admin | Read, cancel, approve, reject | Allowed | Allowed | Allowed |
+| Anonymous | Denied | Denied | Denied | Denied |
 
 ---
 
-## 7. Manual smoke checklist
+## 9. Manual QA Checklist
 
-Run after `npm run dev`:
-
-- [ ] Home page renders in Arabic RTL, English LTR, Turkish LTR.
-- [ ] Language switcher persists the choice.
+- [ ] Landing page renders in Arabic RTL, English LTR, and Turkish LTR.
+- [ ] Language selection persists across navigation.
 - [ ] Doctor catalog filters by department, session type, and gender.
-- [ ] Booking wizard: service → doctor → slot → details → review.
-- [ ] Booking creates a `pending` appointment.
-- [ ] Admin approves it; patient sees `confirmed`.
-- [ ] Patient cancels before 24h; slot returns to availability.
-- [ ] Patient cannot cancel inside 24h.
-- [ ] Doctor sees only their appointments.
-- [ ] Doctor updates weekly availability; slots change.
-- [ ] Admin toggles a doctor/service active/inactive.
-- [ ] Outbox shows notification records.
-- [ ] Assistant refuses diagnosis and emergency prompts; guides booking.
-- [ ] Keyboard-only navigation works; focus is visible.
-- [ ] 375 / 768 / 1280 px layouts do not overflow.
+- [ ] Booking wizard completes service → doctor → slot → details → review.
+- [ ] New booking appears as `pending`.
+- [ ] Admin approval changes the status to `confirmed`.
+- [ ] Patient cancellation before 24 hours returns the slot to availability.
+- [ ] Patient cancellation inside 24 hours is rejected.
+- [ ] Doctor sees only their own appointments.
+- [ ] Doctor schedule update changes available slots.
+- [ ] Admin can activate and deactivate doctors and services.
+- [ ] Notification outbox displays generated records.
+- [ ] Assistant refuses diagnosis and escalates emergencies.
+- [ ] Keyboard-only navigation works and focus is visible.
+- [ ] Layouts at 375, 768, and 1280 px do not overflow.
 
 ---
 
-## 8. Coverage targets
+## 10. Known Limitations and Open Items
 
-The project uses **per-critical-path gates** instead of a single global number.
-A global threshold on a codebase that includes 900+ lines of translation strings
-would reward writing tests for dictionaries rather than for booking safety.
-
-| Area | Gate |
-|---|---|
-| Booking policies, idempotency, transitions | ≥ 75% lines |
-| Availability / slot generation | ≥ 85% lines |
-| Observer event bus | ≥ 90% lines |
-| Notification factory + strategy | ≥ 85% lines |
-| AI guardrails + adapters | ≥ 70% lines |
-| Repository contract suite | all port methods exercised |
-| Supabase RLS/RPC | pgTAP suites |
-
-Coverage is a guardrail, not a goal. A high number with no assertion is not
-accepted.
+1. `npm run test:db` was not executed in the sandbox; it requires Docker and the Supabase CLI.
+2. The Supabase adapter is not exercised by the JavaScript test suite; its correctness is delegated to the RPC and pgTAP coverage.
+3. The notification outbox has no external delivery worker; delivery is simulated in-process.
+4. `appointment_events` is readable by administrators only; patients and doctors do not receive a timeline in Supabase mode.
+5. Guest booking is intentionally unsupported in Supabase mode.
+6. `.github/` is excluded from the public repository, so continuous integration is replaced by the local `npm run verify` gate or Vercel Git integration.
 
 ---
 
-## 9. Known limitations
-
-- Static mode stores data in memory; it resets on restart and is not shared
-  across serverless instances.
-- Email and SMS are mocked; no real provider is called.
-- AI providers are optional; without keys the deterministic mock answers.
-- pgTAP tests require a local Supabase instance.
-- The public repository excludes `.github/`, so CI runs locally via
-  `npm run verify` unless workflows are restored.
-
----
-
-## 10. Final release record
-
-Fill this table after the last full run. Do not mark a row green unless the
-command was actually executed.
+## 11. Release Sign-Off
 
 | Gate | Command | Result |
-|---|---|---|
-| TypeScript | `npm run typecheck` | ✅ pass (exit 0) |
-| Unit + integration | `npm run test:run` | ✅ 11 files / 55 tests pass |
-| Coverage | `npm run test:coverage` | ✅ thresholds pass (58.99% lines overall) |
-| Production build | `npm run build` | ✅ pass (all routes compiled) |
-| Environment check | `npm run env:check` | ✅ static mode ready |
-| Database (optional) | `npm run test:db` | ⏸ requires local Supabase CLI + Docker |
-| Fresh install | `npm ci && npm run build` | ✅ pass in a clean staged-tree checkout |
-| Public repo check | `git ls-files` contains no internal files | ✅ verified; no `.env`, `docs/`, `info/`, agent files |
+|------|---------|--------|
+| TypeScript | `npm run typecheck` | Passed |
+| Unit and integration | `npm run test:run` | 11 files / 55 tests passed |
+| Coverage | `npm run test:coverage` | Gates passed; 58.99% lines overall |
+| Production build | `npm run build` | Passed |
+| Environment check | `npm run env:check` | Passed in static mode |
+| Database suite | `npm run test:db` | Pending Docker-enabled environment |
+| Clean public checkout | `npm ci && npm run build && npm run test:run` | Passed |
+| Repository hygiene | `git ls-files` contains no internal files | Verified |
 
-`npm run test:db` is intentionally marked as not run in this environment: the
-Supabase CLI and Docker are not installed in the agent sandbox. The SQL was
-parsed and executed against a PostgreSQL engine, and the pgTAP files are ready
-for `supabase test db`; see the database report for details.
+---
+
+## 12. Reproducibility
+
+```bash
+npm ci
+cp .env.example .env.local
+# Set AUTH_SECRET
+npm run verify
+```
+
+Database suite:
+
+```bash
+npm run db:start
+npm run db:reset
+npm run db:seed
+npm run test:db
+```

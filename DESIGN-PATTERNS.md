@@ -1,41 +1,63 @@
-# Software Design & Design Patterns — Smart Appointments
+# Software Design and Design Pattern Report — Smart Appointment Management System
 
-> This document is the public reference for the software design of the project.
-> It explains the chosen architecture, the four GoF patterns, where each one
-> lives in the codebase, why it exists, and how it is tested.
->
-> Arabic is used for explanation; code identifiers stay in English.
+**Document type:** Formal software design report  
+**Project:** Sakina — Smart Appointment Management System  
+**Stack:** Next.js 15 App Router, React 19, TypeScript, Supabase, Vercel  
+**Architectural Style:** Layered Architecture with MVC mapping and Repository abstraction  
+**Design Patterns:** Factory Method, Strategy, Observer, Adapter (GoF)
 
 ---
 
-## 1. The architectural pattern: Layered Architecture + MVC
+## 1. Executive Summary
 
-The project follows the layered architecture required by the course brief and
-maps MVC principles onto Next.js App Router:
+The system is organized as a layered application with a strict dependency rule:
 
-| MVC layer | Next.js / project layer | Location |
-|---|---|---|
-| **View** | React Server Components, pages, UI components | `app/**/page.tsx`, `components/**` |
-| **Controller** | Server Actions (and Route Handlers when needed) | `app/_actions/*.ts` |
-| **Model / Service** | Business rules, policies, state transitions | `lib/services/**`, `lib/domain/**` |
-| **Data Access** | Repository ports and adapters | `lib/repositories/**` |
+```
+View → Controller → Service/Domain → Repository Port → Adapter
+```
 
-### 1.1 Dependency rule
+The design separates presentation, request handling, business policy, and data access. A composition root selects either an in-memory static adapter or a Supabase adapter without changing the service layer or the design patterns.
+
+Four GoF patterns are implemented as real seams with production callers and automated tests:
+
+| Pattern | Category | Primary Responsibility |
+|---------|----------|------------------------|
+| Factory Method | Creational | Create notification drafts per appointment event |
+| Strategy | Behavioral | Deliver notifications through interchangeable channels |
+| Observer | Behavioral | Publish appointment events to audit and notification observers |
+| Adapter | Structural | Normalize external AI provider interfaces |
+
+The design intentionally avoids pattern theater: every abstraction has a real caller, at least two implementations or a test double, and a test that would fail if the seam were removed.
+
+---
+
+## 2. Architectural Pattern: Layered Architecture and MVC
+
+The course brief requires a layered architecture with MVC principles. In Next.js, the mapping is:
+
+| MVC Layer | Project Layer | Location |
+|-----------|---------------|----------|
+| View | React Server Components, pages, UI components | `app/**/page.tsx`, `components/**` |
+| Controller | Server Actions and Route Handlers | `app/_actions/*.ts` |
+| Model / Service | Business rules, policies, state transitions | `lib/services/**`, `lib/domain/**` |
+| Data Access | Repository ports and adapters | `lib/repositories/**` |
+
+### 2.1 Dependency Rule
 
 ```
 View  →  Controller  →  Service / Domain  →  Repository Port  →  Adapter
 ```
 
 - Outer layers depend on inner layers, never the reverse.
-- `lib/domain/**` has no React, Next.js, Supabase, or browser imports.
-- `lib/services/**` depends on repository **ports**, not on a concrete adapter.
-- `components/**` never imports services, repositories, or `lib/supabase/admin`.
-- Only the repository layer may touch the in-memory store or Supabase.
-- All mutations go through: **Action → Service → Repository**.
+- `lib/domain/**` contains no React, Next.js, Supabase, or browser imports.
+- `lib/services/**` depends on repository ports, not on a concrete adapter.
+- `components/**` never imports services, repositories, the container, or the Supabase admin client.
+- Only the repository layer accesses the in-memory store or Supabase.
+- All mutations follow **Action → Service → Repository**.
 
-### 1.2 Composition Root
+### 2.2 Composition Root
 
-`lib/container.ts` is the only place that chooses an adapter:
+`lib/container.ts` is the only component that selects an adapter:
 
 ```ts
 const source = env.DATA_SOURCE; // "static" | "supabase"
@@ -44,66 +66,72 @@ const repositories = source === "supabase"
   : createStaticRepositories();
 ```
 
-The booking service never knows which database is active. Switching from the
-static demo to Supabase is a configuration change, not a rewrite.
+The booking service is unaware of the active adapter. Switching from the static demo to Supabase is a configuration change, not a rewrite.
 
-### 1.3 Validation at the boundary
+### 2.3 Boundary Validation
 
-Server Actions validate their input with Zod schemas from
-`lib/validation/schemas.ts` before calling a service. Services still enforce
-domain rules, so a missing controller check can never bypass booking policy.
+Server Actions validate input with Zod schemas from `lib/validation/schemas.ts` before invoking a service. Services still enforce domain rules, so a missing controller check cannot bypass booking policy.
 
 ---
 
-## 2. Repository Pattern (supporting pattern)
+## 3. Repository Pattern
 
-**Problem:** the UI and services must not depend on how data is stored, and the
-race condition for double-booking must be owned by the data layer.
+### 3.1 Problem
 
-**Solution:** define ports in `lib/repositories/ports.ts`:
+The presentation layer and services must not depend on how data is stored. The double-booking race must be resolved by the data layer, not by a `SELECT` followed by an `INSERT` in a service.
+
+### 3.2 Ports
+
+Repository ports are defined in `lib/repositories/ports.ts`:
 
 | Port | Responsibility |
-|---|---|
-| `CatalogRepository` | departments, doctors, services, doctor-service links |
-| `AvailabilityRepository` | weekly rules and date exceptions |
-| `AppointmentRepository` | read models + `createIfSlotFree` + save |
-| `UserRepository` | demo users / profiles |
-| `NotificationRepository` | notification outbox |
-| `AuditRepository` | append-only appointment events |
-| `IdempotencyRepository` | request replay protection |
+|------|----------------|
+| `CatalogRepository` | Departments, doctors, services, doctor-service links |
+| `AvailabilityRepository` | Weekly rules, date exceptions, time-only busy ranges |
+| `AppointmentRepository` | Read models, `createIfSlotFree`, and `save` |
+| `UserRepository` | Demo users and profiles |
+| `NotificationRepository` | Notification outbox |
+| `AuditRepository` | Append-only appointment events |
+| `IdempotencyRepository` | Request replay protection |
 
-**Atomic booking:** the single write operation is
-`AppointmentRepository.createIfSlotFree(command)`.
+### 3.3 Atomic Booking
 
-- Static adapter: per-doctor lock + synchronous check-and-insert.
-- Supabase adapter: `book_appointment` RPC + PostgreSQL exclusion constraint.
+The single booking write is:
 
-The service performs policy checks, but the adapter owns the final race
-decision. This prevents the classic `SELECT` then `INSERT` double-booking bug.
+```ts
+AppointmentRepository.createIfSlotFree(command)
+```
 
----
+- Static adapter: per-doctor lock and a synchronous check-and-insert critical section.
+- Supabase adapter: `book_appointment` RPC with a PostgreSQL exclusion constraint.
+- The service performs policy checks; the adapter owns the final race decision.
 
-## 3. The four GoF patterns
-
-| Pattern | Category | Target interface | Implementations | Runtime owner | Test |
-|---|---|---|---|---|---|
-| **Factory Method** | Creational | `NotificationFactory` | one factory per appointment event | `NotificationObserver` | `tests/unit/patterns/factory-method.test.ts` |
-| **Strategy** | Behavioral | `NotificationChannel` | Email, SMS, In-App, Fake | `NotificationDispatcher` | `tests/unit/patterns/strategy.test.ts` |
-| **Observer** | Behavioral | `AppointmentObserver` | Audit, Notification | `AppointmentEventBus` | `tests/unit/patterns/observer.test.ts` |
-| **Adapter** | Structural | `AIProvider` | OpenAI, Gemini, Mock | `AIService` | `tests/unit/patterns/adapter.test.ts` |
+This prevents the classic check-then-insert double-booking defect.
 
 ---
 
-### 3.1 Factory Method — notification creation
+## 4. GoF Design Patterns
 
-**Problem:** each appointment event needs a different notification draft
-(template, channels, priority). A growing `switch` makes every new event a
-modification of central code.
+### 4.1 Pattern Map
+
+| Pattern | Target Interface | Implementations | Runtime Owner | Test |
+|---------|------------------|-----------------|---------------|------|
+| Factory Method | `NotificationFactory` | One factory per appointment event | `NotificationObserver` | `tests/unit/patterns/factory-method.test.ts` |
+| Strategy | `NotificationChannel` | Email, SMS, In-App, fake channel | `NotificationDispatcher` | `tests/unit/patterns/strategy.test.ts` |
+| Observer | `AppointmentObserver` | Audit, Notification | `AppointmentEventBus` | `tests/unit/patterns/observer.test.ts` |
+| Adapter | `AIProvider` | OpenAI, Gemini, Mock | `AIService` | `tests/unit/patterns/adapter.test.ts` |
+
+---
+
+### 4.2 Factory Method — Notification Creation
+
+**Intent:** Define an interface for creating notification objects, but let subclasses decide which object to create.
+
+**Problem:** Each appointment event requires a different notification draft (template, channels, priority). A growing `switch` statement makes every new event a modification of central code.
 
 **Participants:**
 
-- `NotificationFactory` — abstract creator with
-  `create(event: AppointmentEvent): NotificationDraft[]`.
+- `NotificationFactory` — abstract creator with `create(event): NotificationDraft[]`.
 - Concrete factories:
   - `AppointmentCreatedNotificationFactory`
   - `AppointmentApprovedNotificationFactory`
@@ -112,10 +140,10 @@ modification of central code.
   - `AppointmentRejectedNotificationFactory`
   - `AppointmentCompletedNotificationFactory`
   - `AppointmentNoShowNotificationFactory`
-- `NotificationFactoryRegistry` — maps `event.type` to a factory.
-- `NotificationObserver` — subscribes to the event bus and calls the factory.
+- `NotificationFactoryRegistry` — maps event type to factory.
+- `NotificationObserver` — subscribes to the event bus and invokes the factory.
 
-**Where it lives:**
+**Location:**
 
 ```
 lib/notifications/factory.ts
@@ -139,37 +167,26 @@ AppointmentEvent
         → NotificationDraft[]
 ```
 
-**Why it is a real Factory Method, not a simple factory:** the client depends on
-the abstract creator and the registry, and each event family has its own
-creator class. Adding a new event means adding a factory and a registry entry,
-not editing a central `switch`.
+**Why this is a Factory Method:** The client depends on the abstract creator and the registry. Each event family has its own creator class. Adding a new event requires a new factory and a registry entry, not a central `switch` edit.
 
-**Test:** every registered event type produces at least one draft with the
-expected channel/template; an unknown event returns `[]`; no notification
-contains clinical detail.
+**Test evidence:** Every registered event type produces at least one draft with the expected channel and template. An unknown event returns an empty list. No notification contains clinical detail.
 
 ---
 
-### 3.2 Strategy — delivery channels
+### 4.3 Strategy — Delivery Channels
 
-**Problem:** delivery mechanisms (email, SMS, in-app) must be interchangeable,
-and tests must run without network access.
+**Intent:** Define a family of interchangeable algorithms, encapsulate each one, and make them interchangeable at runtime.
+
+**Problem:** Delivery mechanisms (email, SMS, in-app) must be interchangeable, and tests must run without network access.
 
 **Participants:**
 
-- `NotificationChannel` — strategy interface:
-  ```ts
-  interface NotificationChannel {
-    readonly id: "email" | "sms" | "in_app";
-    send(message: NotificationMessage): Promise<NotificationResult>;
-  }
-  ```
+- `NotificationChannel` — strategy interface.
 - `EmailChannel`, `SmsChannel`, `InAppChannel` — concrete strategies.
-- `FakeChannel` — test strategy.
-- `NotificationDispatcher` — context; receives `NotificationChannel[]` through
-  its constructor and selects by `message.channel`.
+- `NotificationDispatcher` — context; receives channels through constructor injection.
+- Test doubles implement the same interface.
 
-**Where it lives:**
+**Location:**
 
 ```
 lib/notifications/channel.ts
@@ -179,33 +196,27 @@ lib/notifications/channels/in-app.channel.ts
 lib/notifications/dispatcher.ts
 ```
 
-**Why it is Strategy, not Factory:** the factory decides **what** to create; the
-strategy decides **how** to deliver. The dispatcher can swap a mock channel for
-a real provider without touching the factory or the observer.
+**Why this is Strategy, not Factory:** The factory decides **what** to create; the strategy decides **how** to deliver. The dispatcher can replace a mock channel with a real provider without touching the factory or the observer.
 
-**Test:** a fake channel records the message; a failing channel is recorded as
-`failed` while the appointment remains committed; channels are injected, not
-imported as a hard-coded singleton map.
+**Test evidence:** A fake channel records the message. A failing channel is recorded as `failed` while the appointment remains committed. Missing channels are recorded as failures. Channels are injected, not imported as a hard-coded singleton map.
 
 ---
 
-### 3.3 Observer — appointment events
+### 4.4 Observer — Appointment Events
 
-**Problem:** creating, rescheduling, or cancelling an appointment must notify
-several side-effect handlers (audit, notifications, future analytics) without
-coupling the booking service to each one.
+**Intent:** Define a one-to-many dependency so that when one object changes state, all dependents are notified automatically.
+
+**Problem:** Creating, rescheduling, or cancelling an appointment must notify several side-effect handlers (audit, notifications, future analytics) without coupling the booking service to each one.
 
 **Participants:**
 
-- `AppointmentEvent` — typed union of all appointment events.
+- `AppointmentEvent` — typed union of appointment events.
 - `AppointmentObserver` — `handle(event): Promise<void>`.
-- `AppointmentEventBus` — Subject with `subscribe(observer)` and
-  `publish(event)`; uses `Promise.allSettled` so one observer cannot roll back
-  the appointment.
+- `AppointmentEventBus` — subject with `subscribe` and `publish`; uses `Promise.allSettled` so one observer cannot roll back the appointment.
 - `AuditObserver` — appends the audit record.
-- `NotificationObserver` — delegates to the notification factory/dispatcher.
+- `NotificationObserver` — delegates to the notification factory and dispatcher.
 
-**Where it lives:**
+**Location:**
 
 ```
 lib/events/appointment-event.ts
@@ -225,42 +236,30 @@ BookingService.create()
        └── NotificationObserver.handle()
 ```
 
-**Why it is Observer, not a direct call:** the subject does not know the
-concrete observers. Adding a new side effect is a new subscriber, not an edit to
-`BookingService`.
+**Supabase nuance:** The booking RPCs append to `appointment_events` inside the same transaction. The Supabase composition therefore registers only the `NotificationObserver`; static mode registers both observers. This prevents duplicate audit rows without weakening the seam.
 
-**Supabase nuance:** the RPCs append to `appointment_events` inside the same
-transaction, so the Supabase composition registers only the
-`NotificationObserver`. Static mode registers both the audit and notification
-observers. This avoids duplicate audit rows without weakening the seam.
+**Why this is Observer, not a direct call:** The subject does not know the concrete observers. Adding a new side effect is a new subscriber, not an edit to `BookingService`.
 
-**Test:** one publish calls every subscriber exactly once; a throwing observer
-does not reject `publish` and does not undo the appointment; no duplicate events
-on repeated cancellation.
+**Test evidence:** One publish invokes every subscriber exactly once. A throwing observer does not reject `publish` and does not undo the appointment. Unsubscribing removes the observer.
 
 ---
 
-### 3.4 Adapter — AI providers
+### 4.5 Adapter — AI Providers
 
-**Problem:** OpenAI and Gemini expose different HTTP request/response shapes.
-The domain must depend on one stable interface.
+**Intent:** Convert the interface of a class into another interface that clients expect.
+
+**Problem:** OpenAI and Gemini expose different HTTP request and response shapes. The domain must depend on one stable interface.
 
 **Participants:**
 
-- `AIProvider` — target interface:
-  ```ts
-  interface AIProvider {
-    readonly id: string;
-    chat(input: AIInput): Promise<AIReply>;
-  }
-  ```
-- `OpenAIAdapter` — adapts the OpenAI chat-completions API.
-- `GeminiAdapter` — adapts the Gemini generateContent API.
+- `AIProvider` — target interface.
+- `OpenAIAdapter` — adapts the OpenAI Chat Completions API.
+- `GeminiAdapter` — adapts the Gemini `generateContent` API.
 - `MockAdapter` — deterministic local replies.
-- `AIService` — runs guardrails, selects an adapter, applies fallback.
-- `guardrails.ts` — emergency short-circuit, diagnosis refusal, PII redaction.
+- `AIService` — runs guardrails, selects an adapter, and applies fallback.
+- `guardrails.ts` — emergency short-circuiting, diagnosis refusal, and PII redaction.
 
-**Where it lives:**
+**Location:**
 
 ```
 lib/ai/provider.ts
@@ -271,18 +270,13 @@ lib/ai/guardrails.ts
 lib/ai/service.ts
 ```
 
-**Why it is Adapter, not Strategy:** Strategy chooses between interchangeable
-algorithms behind one interface; Adapter translates an incompatible external
-interface into the interface the domain expects. OpenAI/Gemini are external
-shapes, so an Adapter is the correct structural pattern.
+**Why this is Adapter, not Strategy:** Strategy selects between interchangeable algorithms behind one interface. Adapter translates an incompatible external interface into the interface the domain expects. OpenAI and Gemini are external shapes, so Adapter is the correct structural pattern.
 
-**Test:** a fake `fetch` verifies request mapping and response parsing; a failed
-provider falls back to the next provider and then to `MockAdapter`; emergency
-and diagnosis guardrails short-circuit before any network call; PII is redacted.
+**Test evidence:** A fake `fetch` verifies request mapping and response parsing for OpenAI and Gemini. The mock adapter performs no network access. Emergency and diagnosis guardrails short-circuit before any provider call. Email addresses and phone numbers are redacted.
 
 ---
 
-## 4. Pattern interaction map
+## 5. Pattern Interaction Map
 
 ```
 BookingService
@@ -304,9 +298,9 @@ AIService
 
 ---
 
-## 5. Extension recipes
+## 6. Extension Recipes
 
-### Add a new appointment event
+### 6.1 Add a New Appointment Event
 
 1. Add the event type to `AppointmentEvent` and the audit enum.
 2. Create a concrete factory in `lib/notifications/factories/`.
@@ -314,66 +308,90 @@ AIService
 4. Add a unit test for the new draft.
 5. No change to `BookingService` or `NotificationDispatcher`.
 
-### Add a new delivery channel
+### 6.2 Add a New Delivery Channel
 
 1. Implement `NotificationChannel` in `lib/notifications/channels/`.
 2. Inject it into `NotificationDispatcher` where channels are composed.
 3. Add a test with a fake transport.
 
-### Add a new AI provider
+### 6.3 Add a New AI Provider
 
 1. Implement `AIProvider` in `lib/ai/adapters/`.
 2. Add it to the provider chain in `AIService`.
 3. Add a contract test with a fake `fetch`.
 
-### Add a new appointment side effect
+### 6.4 Add a New Appointment Side Effect
 
 1. Implement `AppointmentObserver`.
 2. Subscribe it in the event bus composition.
-3. Add one test proving failure isolation.
+3. Add a test proving failure isolation.
 
 ---
 
-## 6. Pattern Theater checklist
+## 7. Pattern Selection Rationale
 
-A pattern is rejected if any answer is "no":
+| Decision | Alternative Considered | Reason for Rejection |
+|----------|------------------------|----------------------|
+| Layered architecture with ports | Direct Supabase calls from components | Bypasses authorization, validation, and booking invariants |
+| Manual composition root | Dependency injection framework | Unnecessary weight for this project size |
+| Repository-owned atomic write | Service-level check then insert | Race condition allows double booking |
+| Factory Method per event | Central `switch` | Every new event modifies central code |
+| Constructor-injected strategies | Hard-coded channel map | Prevents testing and provider replacement |
+| Observer event bus | Direct service calls | Couples booking to every side effect |
+| Adapter for AI providers | Provider classes implementing the domain interface directly | Leaks vendor-specific mapping into the domain |
+
+---
+
+## 8. Pattern Theater Checklist
+
+A pattern is rejected if any answer is negative:
 
 - Does it have a real caller in production code?
-- Does it remove a concrete pain (switch, hard-coded map, tight coupling)?
+- Does it remove a concrete pain such as a switch, hard-coded map, or tight coupling?
 - Does it have at least two implementations or a test double?
 - Is there a test that fails if the seam is removed?
 - Is the abstraction smaller than the code it replaces?
 
-The project does not use a pattern just to list it in the report.
+The project does not use a pattern solely to list it in the report.
 
 ---
 
-## 7. Supabase mapping
+## 9. Supabase Mapping
 
-| Application concept | Supabase object |
-|---|---|
+| Application Concept | Supabase Object |
+|---------------------|-----------------|
 | `AppointmentRepository.createIfSlotFree` | `public.book_appointment` RPC |
-| `AppointmentRepository.save` | `reschedule_appointment` / `cancel_appointment` / status RPCs |
+| `AppointmentRepository.save` | Reschedule, cancel, approve, reject, complete, and no-show RPCs |
+| `AvailabilityRepository.listBusyRanges` | `public.busy_ranges` security-definer function |
 | `CatalogRepository` | `departments`, `doctors`, `services`, `doctor_services` |
 | `AvailabilityRepository` | `availability_rules`, `availability_exceptions` |
-| `UserRepository` | `profiles` + Supabase Auth |
+| `UserRepository` | `profiles` and Supabase Auth |
 | `NotificationRepository` | `notifications` |
 | `AuditRepository` | `appointment_events` |
 | Double-booking prevention | `appointments_no_overlap` exclusion constraint |
-| RLS | policies in `supabase/migrations/0005_rls.sql` |
+| Row-level security | `supabase/migrations/0005_rls.sql` |
+| Atomic schedule replacement | `public.replace_doctor_schedule` RPC |
 
-The service layer and the four patterns are identical in both modes. Only the
-repository adapter changes.
+The service layer and the four patterns are identical in both modes. Only the repository adapter changes.
 
 ---
 
-## 8. Why this design
+## 10. Quality Attributes
 
-- **Testability:** every seam can be replaced by a fake; no network or database
-  is required for unit tests.
-- **Correctness:** the booking race is decided atomically by the repository.
-- **Replaceability:** static and Supabase adapters share the same ports.
-- **Open/Closed:** new events, channels, and AI providers are extensions.
-- **Security:** authorization is enforced in services and again in RLS.
-- **Honesty:** the project documents what is mock (email/SMS, AI without keys)
-  and what is real (booking invariants, RLS, audit trail).
+| Attribute | Design Mechanism |
+|-----------|------------------|
+| Correctness | Atomic repository write, exclusion constraint, idempotency |
+| Testability | Ports, constructor injection, adapters, deterministic mock |
+| Replaceability | Composition root and interchangeable adapters |
+| Extensibility | Factory registry, observer subscription, channel injection |
+| Security | Service authorization, RLS, RPC-only writes, server-only admin client |
+| Maintainability | Strict dependency rule and single write path |
+| Reproducibility | Self-hosted fonts, lockfile, validated environment |
+
+---
+
+## 11. Conclusion
+
+The design satisfies the architectural and pattern requirements of the project brief. The layered structure is enforced by dependency rules, the repository abstraction isolates persistence, and the four GoF patterns solve concrete problems with tested seams. The Supabase adapter preserves the same service contracts while adding database-level conflict prevention and row-level security.
+
+The result is a design that is testable, replaceable, secure, and honest about its simulated components.
