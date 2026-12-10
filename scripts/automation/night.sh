@@ -194,7 +194,7 @@ case "${1:-}" in
   prep) cmd_prep ;;
   date) cmd_date ;;
   phase-start) shift; cmd_phase_start "$@" ;;
-  phase-done) shift; record "$1" "${2:-done}" "${3:-}" ;;
+  phase-done) shift; record "$1" "${2:-done}" "${3:-}" && cmd_release "$1" ;;
   release) shift; cmd_release "$@" ;;
   summary) cmd_summary ;;
   issue-add) shift; cmd_issue_add "$@" ;;
