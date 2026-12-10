@@ -29,7 +29,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Validate OpenSpec specs
-        run: npm run openspec -- validate --all
+        run: |
+          if [ -d openspec ]; then
+            npm run openspec -- validate --all
+          else
+            echo "openspec/ is local-only in this repo — skipping validation"
+          fi
       - name: Tests
         run: npm run test:run
       - name: Build
