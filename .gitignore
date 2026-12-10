@@ -30,10 +30,9 @@ supabase/.env.*
 # --- internal agent / workspace tooling --------------------------------------
 .agents/
 .agent/
-.opencode/
 .codegraph/
 openspec/
-.github/
+.opencode/
 opencode.json
 
 # --- private inputs / requirements / internal planning -----------------------
@@ -45,3 +44,11 @@ PIPELINE.md
 *.log
 npm-debug.log*
 .DS_Store
+
+# Automation Daily runtime state
+.automation/
+.vercel/
+
+# local agent config symlinks
+.opencode
+.agents
