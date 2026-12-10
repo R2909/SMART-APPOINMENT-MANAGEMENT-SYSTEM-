@@ -35,10 +35,11 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Stays skipped until VERCEL_ENABLED=true and the three secrets exist.
   deploy:
     name: Deploy to Vercel
     needs: build
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/master'
+    if: vars.VERCEL_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
