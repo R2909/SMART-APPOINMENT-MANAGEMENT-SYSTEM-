@@ -89,7 +89,11 @@ cmd_summary() {
   echo "Night $DATE ($(jq -r '.branch' "$STATE"))"
   jq -r '.phases | to_entries[] | "  \(.key): \(.value.status) [\(.value.at)] \(.value.note)"' "$STATE"
   local missing=""
-  for p in prep strategy scrum-master build db backend frontend uiux junior qa review release; do
+  local extra=""
+  local dow
+  dow="$(date +%u)"
+  if [ "$dow" = "7" ] || [ "$dow" = "3" ]; then extra="strategy"; fi
+  for p in prep $extra scrum-master build db backend frontend uiux junior qa review release; do
     if [ "$(jq -r --arg p "$p" '.phases[$p] // "missing"' "$STATE")" = "missing" ]; then
       missing="$missing $p"
     fi
