@@ -1,0 +1,38 @@
+name: Feature
+description: A capability the product should have
+title: "[feature] "
+labels: ["type:feature", "p2"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who is blocked and by what
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What must be true when this is done (acceptance criteria)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - area:frontend
+        - area:backend
+        - area:db
+        - area:uiux
+        - area:qa
+        - area:devops
+        - area:docs
+    validations:
+      required: true
+  - type: textarea
+    id: lifecycle
+    attributes:
+      label: Lifecycle notes
+      description: Schema / RLS / server contract / UI / tests / rollout
