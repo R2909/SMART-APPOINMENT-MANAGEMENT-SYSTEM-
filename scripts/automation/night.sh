@@ -283,6 +283,20 @@ cmd_set_pr() {
   state_write --argjson n "$n" '.pr = (if $n > 0 then $n else null end)'
 }
 
+cmd_closeout() {
+  init_state
+  local p
+  for p in prep strategy scrum-master build db backend frontend uiux junior qa review release recap; do
+    if [ "$("$JQ" -r --arg p "$p" '.phases[$p] // "missing"' "$STATE")" = "missing" ]; then
+      record "$p" skipped "not reported at closeout"
+    fi
+  done
+  if [ -n "$("$GIT" status --porcelain 2>/dev/null)" ]; then
+    record release blocked "dirty tree not released; carry to next prep"
+  fi
+  echo "closeout: $(date +%H:%M)"
+}
+
 case "${1:-}" in
   prep) cmd_prep ;;
   date) shift; cmd_date "$@" ;;
@@ -291,7 +305,8 @@ case "${1:-}" in
   release) shift; cmd_release "$@" ;;
   heartbeat) cmd_heartbeat ;;
   summary) cmd_summary ;;
+  closeout) cmd_closeout ;;
   issue-add) shift; cmd_issue_add "$@" ;;
   set-pr) shift; cmd_set_pr "$@" ;;
-  *) echo "usage: night.sh {prep|date [--active]|phase-start <phase>|phase-done <phase> <status> <note>|release <phase>|heartbeat|summary|issue-add <n>|set-pr <n>}"; exit 1 ;;
+  *) echo "usage: night.sh {prep|date [--active]|phase-start <phase>|phase-done <phase> <status> <note>|release <phase>|heartbeat|summary|closeout|issue-add <n>|set-pr <n>}"; exit 1 ;;
 esac
