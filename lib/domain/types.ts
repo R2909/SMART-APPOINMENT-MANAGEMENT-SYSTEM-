@@ -114,6 +114,12 @@ export interface AvailabilityDay {
 export interface NotificationRecord {
   id: string;
   appointmentId: string;
+  /**
+   * Owner of the notification (the appointment's patient). Optional because
+   * historical rows and non-patient recipients may not carry one; when present
+   * it is what the patient RLS policy on `notifications` matches.
+   */
+  patientId?: string;
   channel: "email" | "sms" | "in_app";
   recipient: string;
   template: string;

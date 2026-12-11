@@ -36,7 +36,7 @@ export class NotificationDispatcher {
         ...draft,
         appointmentId: event.appointment.id,
       };
-      const record = await this.deliver(message);
+      const record = await this.deliver(message, event.appointment.patientId);
       await this.repository.append(record);
       records.push(record);
     }
@@ -45,11 +45,13 @@ export class NotificationDispatcher {
 
   private async deliver(
     message: NotificationMessage,
+    patientId?: string,
   ): Promise<NotificationRecord> {
     const channel = this.channels.get(message.channel);
     const base: NotificationRecord = {
       id: `n-${randomUUID()}`,
       appointmentId: message.appointmentId,
+      ...(patientId ? { patientId } : {}),
       channel: message.channel,
       recipient: message.recipient,
       template: message.template,

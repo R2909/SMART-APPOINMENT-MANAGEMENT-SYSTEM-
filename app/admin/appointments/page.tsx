@@ -42,13 +42,13 @@ export default async function AdminAppointmentsPage() {
           <table className="w-full min-w-[900px] text-start text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="p-3 text-start font-medium">{t("المريض")}</th>
-                <th className="p-3 text-start font-medium">{t("الطبيب")}</th>
-                <th className="p-3 text-start font-medium">{t("الخدمة")}</th>
-                <th className="p-3 text-start font-medium">{t("التاريخ")}</th>
-                <th className="p-3 text-start font-medium">{t("الوقت")}</th>
-                <th className="p-3 text-start font-medium">{t("الحالة")}</th>
-                <th className="p-3 text-start font-medium">{t("إجراءات")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("المريض")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("الطبيب")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("الخدمة")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("التاريخ")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("الوقت")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("الحالة")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("إجراءات")}</th>
               </tr>
             </thead>
             <tbody>

@@ -147,6 +147,7 @@ export function toNotificationRecord(row: Row): NotificationRecord {
   return {
     id: text(row.id),
     appointmentId: text(row.appointment_id),
+    ...(row.patient_id ? { patientId: text(row.patient_id) } : {}),
     channel: text(row.channel, "email") as NotificationRecord["channel"],
     recipient: text(row.recipient),
     template: text(row.template),

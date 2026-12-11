@@ -22,6 +22,9 @@ run() {
 
 run npm run typecheck
 run npm run test:run
+if [ -d "$WT/openspec" ]; then
+  run npx openspec validate --all --strict
+fi
 run npm run build
 
 echo "VERIFY GREEN ($LOG)"
