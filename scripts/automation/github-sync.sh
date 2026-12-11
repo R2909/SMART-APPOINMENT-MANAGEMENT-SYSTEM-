@@ -341,19 +341,26 @@ cmd_issue_done() {
 
 cmd_issue_sync() {
   ensure_project >/dev/null || return 3
-  local rows row num state status
+  local rows row num state status itemid body
   rows="$("$GH" project item-list "$PROJECT_NUM" --owner "$PROJECT_OWNER" --format json 2>/dev/null \
-    | "$JQ" -r '.items[] | "\(.content.number)|\(.status // "")"' 2>/dev/null || true)"
+    | "$JQ" -r '.items[] | "\(.content.number)|\(.status // "")|\(.id)"' 2>/dev/null || true)"
   while IFS= read -r row; do
     [ -n "$row" ] || continue
-    num="${row%%|*}"
-    state="${row##*|}"
+    IFS='|' read -r num state itemid <<< "$row"
     status="$(echo "$rows" | grep "^$num|" | head -1 | cut -d'|' -f2)"
     if [ -z "$status" ]; then
       add_to_project "$num" >/dev/null 2>&1 || true
       if [ "$state" = "CLOSED" ]; then set_issue_status "$num" "Done"; fi
-    elif [ "$state" = "CLOSED" ] && [ "$status" != "Done" ]; then
-      set_issue_status "$num" "Done"
+      continue
+    fi
+    if [ "$state" = "CLOSED" ]; then
+      body="$("$GH" api "repos/$REPO/issues/$num" --jq '.body // ""' 2>/dev/null || true)"
+      if echo "$body" | grep -qi 'Duplicate of #'; then
+        [ -n "$itemid" ] && "$GH" project item-delete "$PROJECT_NUM" --owner "$PROJECT_OWNER" \
+          --id "$itemid" >/dev/null 2>&1 && log "project: removed duplicate #$num"
+        continue
+      fi
+      [ "$status" != "Done" ] && set_issue_status "$num" "Done"
     elif [ "$state" = "OPEN" ] && [ "$status" = "Done" ]; then
       set_issue_status "$num" "Todo"
     fi
