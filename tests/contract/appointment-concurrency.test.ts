@@ -128,6 +128,9 @@ describe("AppointmentRepository concurrency — createIfSlotFree race", () => {
     expect(
       getStore().appointments.filter((item) => item.doctorId === "d-race"),
     ).toHaveLength(1);
+    const idempotencyRecord =
+      getStore().idempotency["u-race-actor:idem-race-0001"];
+    expect(idempotencyRecord?.appointmentId).toBe(winner.appointment.id);
   });
 
   it("allows 10 different doctors to book the same range (does not prove per-doctor keying)", async () => {
