@@ -21,7 +21,7 @@ file_mtime() {
 
 night_date() {
   local h
-  h="$(date +%H)"
+  h=$((10#$(date +%H)))
   if [ "$h" -lt 4 ]; then portable_yesterday; else date +%F; fi
 }
 
@@ -124,7 +124,9 @@ phase_on_time() { # phase -> 0 ok, 1 late/outside window
   [ -z "$sched" ] && return 0
   h="$(date +%H)"
   m="$(date +%M)"
-  now_min=$((10#$h * 60 + 10#$m))
+  h=$((10#$h))
+  m=$((10#$m))
+  now_min=$((h * 60 + m))
 
   # Outside the nightly window (04:00-19:59): never start new work.
   if [ "$h" -ge 4 ] && [ "$h" -lt 20 ]; then
