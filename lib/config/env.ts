@@ -24,6 +24,14 @@ const envSchema = z.object({
     emptyToUndefined,
     z.enum(["static", "supabase"]).default("static"),
   ),
+  /**
+   * Explicit, loud opt-in to serve the process-local demo store in production.
+   * Anything written there is lost on cold start — see the guard below.
+   */
+  ALLOW_STATIC_DEMO: z.preprocess(
+    emptyToUndefined,
+    z.enum(["true", "false"]).optional(),
+  ),
   AUTH_SECRET: optionalString,
   CLINIC_TIMEZONE: z.string().trim().min(1).default("Asia/Riyadh"),
   SECONDARY_TIMEZONE: z.string().trim().min(1).default("Europe/Istanbul"),
@@ -90,11 +98,36 @@ if (
 // fails fast below because NEXT_PHASE is unset when the server starts.
 const isProductionBuild = process.env.NEXT_PHASE === "phase-production-build";
 
+/** True only when production deliberately opted into the demo store. */
+export const allowStaticDemo = parsed.ALLOW_STATIC_DEMO === "true";
+
+// Fail closed: the static store is process-local (lib/store.ts), so serving it
+// in production silently drops every appointment on cold start or on any
+// second instance. Refuse to boot instead of losing data quietly.
 if (
   parsed.NODE_ENV === "production" &&
   parsed.DATA_SOURCE === "static" &&
   !isProductionBuild
 ) {
+  if (!allowStaticDemo) {
+    throw new Error(
+      "DATA_SOURCE=static is refused in production: the demo store is " +
+        "process-local, so appointments are lost on every cold start and any " +
+        "request served by another instance. Set DATA_SOURCE=supabase with " +
+        "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and " +
+        "SUPABASE_SERVICE_ROLE_KEY. For an intentional throwaway demo " +
+        "deployment only, set ALLOW_STATIC_DEMO=true — data written there is " +
+        "not durable.",
+    );
+  }
+
+  // Demo mode is allowed, but it must be visible in the deployment logs.
+  console.warn(
+    "[env] ALLOW_STATIC_DEMO=true: serving the process-local demo store in " +
+      "production. Appointments and the notification outbox are NOT durable " +
+      "and are lost on cold start. This is not a supported production mode.",
+  );
+
   const secret = parsed.AUTH_SECRET;
   if (
     !secret ||

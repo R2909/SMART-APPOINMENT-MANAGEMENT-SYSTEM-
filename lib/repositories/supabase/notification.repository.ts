@@ -16,6 +16,7 @@ export function createSupabaseNotificationRepository(): NotificationRepository {
       const supabase = createAdminClient();
       const { error } = await supabase.from("notifications").insert({
         appointment_id: record.appointmentId || null,
+        patient_id: record.patientId || null,
         channel: record.channel,
         recipient: record.recipient,
         template: record.template,
