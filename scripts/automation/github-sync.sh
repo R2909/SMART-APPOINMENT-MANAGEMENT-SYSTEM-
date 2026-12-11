@@ -18,8 +18,17 @@ die() { echo "github-sync: $*" >&2; exit 1; }
 log() { echo "github-sync: $*" >&2; }
 [ -n "$GH" ] && [ -x "$GH" ] || die "gh CLI not found"
 
-REPO="$("$GH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
+REMOTE="$("$GIT" -C "$WT" remote get-url origin 2>/dev/null || true)"
+REPO="$(echo "$REMOTE" | sed -e 's#^.*github\.com[:/]##' -e 's#\.git$##' -e 's#/*$##')"
+if [ -z "$REPO" ]; then
+  REPO="$("$GH" repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
+fi
 [ -n "$REPO" ] || die "cannot resolve repository (run inside the repo with gh authenticated)"
+OWNER="${REPO%%/*}"
+PROJECT_ID=""
+PROJECT_NUM=""
+PROJECT_OWNER="@me"
+PROJECT_TITLE="SAMS Delivery"
 
 AREAS="frontend backend db uiux qa devops docs"
 TYPES="feature bug chore tech-debt"
@@ -114,56 +123,125 @@ project_meta() { [ -f "$PROJECT_FILE" ] && cat "$PROJECT_FILE" || echo ''; }
 has_project_scope() {
   local scopes
   scopes="$("$GH" api user -i 2>/dev/null | tr -d '\r' | grep -i '^x-oauth-scopes:' || true)"
-  [ -z "$scopes" ] && return 0
-  case "$scopes" in *project*) return 0 ;; *) return 1 ;; esac
+  if [ -z "$scopes" ]; then
+    # Fine-grained tokens may not expose the scopes header; probe the API instead.
+    "$GH" project list --owner "$OWNER" --limit 1 >/dev/null 2>&1 && return 0
+    log "PROJECT_SCOPE_MISSING — run: gh auth refresh -h github.com -s project,read:org"
+    return 1
+  fi
+  case "$scopes" in
+    *project*) return 0 ;;
+    *) log "PROJECT_SCOPE_MISSING — token lacks the project scope"; return 1 ;;
+  esac
+}
+
+project_load() {
+  PROJECT_ID=""
+  PROJECT_NUM=""
+  PROJECT_OWNER="@me"
+  if [ -f "$PROJECT_FILE" ]; then
+    PROJECT_ID="$("$JQ" -r '.id // empty' "$PROJECT_FILE" 2>/dev/null)"
+    PROJECT_NUM="$("$JQ" -r '.number // empty' "$PROJECT_FILE" 2>/dev/null)"
+    PROJECT_OWNER="$("$JQ" -r '.owner // empty' "$PROJECT_FILE" 2>/dev/null)"
+    [ -n "$PROJECT_OWNER" ] || PROJECT_OWNER="@me"
+  fi
+}
+
+project_save() { # id number owner title
+  printf '{"id":"%s","number":"%s","owner":"%s","title":"%s"}\n' \
+    "$1" "$2" "$3" "$4" > "$PROJECT_FILE"
+}
+
+link_project() { # number
+  "$GH" project link "$1" --owner "$PROJECT_OWNER" --repo "$REPO" >/dev/null 2>&1 \
+    && log "project linked to $REPO" || true
 }
 
 ensure_project() {
-  if ! has_project_scope; then
-    log "PROJECT_SCOPE_MISSING — run: gh auth refresh -h github.com -s project,read:org"
-    return 3
+  project_load
+  if [ -n "$PROJECT_ID" ] && [ -n "$PROJECT_NUM" ]; then
+    echo "$PROJECT_ID"
+    return 0
   fi
-  local pid="" num=""
-  if [ -f "$PROJECT_FILE" ]; then
-    pid="$("$JQ" -r '.id // empty' "$PROJECT_FILE")"
-    num="$("$JQ" -r '.number // empty' "$PROJECT_FILE")"
-  fi
-  if [ -z "$pid" ]; then
+  has_project_scope || return 3
+
+  # Adopt the existing "SAMS Delivery" project before creating a duplicate.
+  local found pid="" num=""
+  found="$("$GH" project list --owner "$OWNER" --format json 2>/dev/null \
+    | "$JQ" -r --arg t "$PROJECT_TITLE" '.projects[] | select(.title==$t) | "\(.id)|\(.number)"' \
+    | head -1)"
+  if [ -n "$found" ]; then
+    pid="${found%%|*}"
+    num="${found##*|}"
+    log "project: adopting existing #$num"
+  else
     local viewer created
     viewer="$("$GH" api graphql -f query='query{viewer{id login}}' --jq '.data.viewer.id' 2>/dev/null)"
     [ -n "$viewer" ] || { log "cannot resolve viewer id"; return 1; }
     created="$("$GH" api graphql \
       -f query='mutation($o:ID!,$t:String!){createProjectV2(input:{ownerId:$o,title:$t}){projectV2{id number}}}' \
-      -f o="$viewer" -f t="SAMS Delivery" 2>&1)" || { log "project create failed: $created"; return 1; }
+      -f o="$viewer" -f t="$PROJECT_TITLE" 2>&1)" || { log "project create failed: $created"; return 1; }
     pid="$(echo "$created" | "$JQ" -r '.data.createProjectV2.projectV2.id')"
     num="$(echo "$created" | "$JQ" -r '.data.createProjectV2.projectV2.number')"
-    printf '{"id":"%s","number":"%s","title":"SAMS Delivery"}\n' "$pid" "$num" > "$PROJECT_FILE"
-    local repoid
-    repoid="$("$GH" api "repos/$REPO" --jq .node_id 2>/dev/null)"
-    if [ -n "$repoid" ]; then
-      "$GH" api graphql \
-        -f query='mutation($p:ID!,$r:ID!){linkProjectV2ToRepository(input:{projectId:$p,repositoryId:$r}){repository{id}}}' \
-        -f p="$pid" -f r="$repoid" >/dev/null 2>&1 \
-        && log "project linked to $REPO" || log "project link failed (link it in the UI)"
-    fi
+    log "project: created #$num $PROJECT_TITLE"
   fi
-  echo "project: $pid ($num)" >&2
+  [ -n "$pid" ] && [ -n "$num" ] || { log "project resolution failed"; return 1; }
+
+  PROJECT_ID="$pid"
+  PROJECT_NUM="$num"
+  PROJECT_OWNER="@me"
+  project_save "$pid" "$num" "@me" "$PROJECT_TITLE"
+  link_project "$num"
   echo "$pid"
 }
 
-add_to_project() {
-  local issue="$1" pid content
-  pid="$(project_meta | "$JQ" -r '.id // empty' 2>/dev/null)"
-  if [ -z "$pid" ]; then
-    log "PROJECT_SCOPE_MISSING — issue #$issue not added to the board"
-    return 3
+project_field_names() {
+  "$GH" project field-list "$PROJECT_NUM" --owner "$PROJECT_OWNER" --format json 2>/dev/null \
+    | "$JQ" -r '.fields[].name' 2>/dev/null || true
+}
+
+set_issue_field() { # issue field value
+  local issue="$1" field="$2" value="$3"
+  [ -n "$issue" ] || return 0
+  [ -n "$value" ] || return 0
+  [ -n "$PROJECT_NUM" ] || project_load
+  [ -n "$PROJECT_NUM" ] || return 0
+  if ! project_field_names | grep -qx "$field"; then
+    return 0
   fi
-  content="$("$GH" api "repos/$REPO/issues/$issue" --jq .node_id 2>/dev/null)"
-  [ -n "$content" ] || return 1
-  "$GH" api graphql \
-    -f query='mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}' \
-    -f p="$pid" -f c="$content" >/dev/null 2>&1 \
-    && log "project: added #$issue" || log "project: add #$issue failed"
+  "$GH" project item-edit "$PROJECT_NUM" --owner "$PROJECT_OWNER" \
+    --url "https://github.com/$REPO/issues/$issue" \
+    --field "$field" --value "$value" >/dev/null 2>&1 \
+    && log "project: #$issue $field=$value" || log "project: #$issue $field=$value failed"
+}
+
+set_issue_status() { # issue status
+  local issue="$1" status="$2"
+  set_issue_field "$issue" "Status" "$status"
+}
+
+label_for_issue() { # issue prefix
+  "$GH" issue view "$1" --repo "$REPO" --json labels \
+    --jq ".labels[].name | select(startswith(\"$2:\"))" 2>/dev/null \
+    | head -1 | cut -d: -f2
+}
+
+add_to_project() {
+  local issue="$1" item labels agent priority
+  ensure_project >/dev/null || return 3
+  item="$("$GH" project item-add "$PROJECT_NUM" --owner "$PROJECT_OWNER" \
+    --url "https://github.com/$REPO/issues/$issue" --format json --jq '.id' 2>/dev/null)" \
+    || item="$("$GH" project item-list "$PROJECT_NUM" --owner "$PROJECT_OWNER" --format json 2>/dev/null \
+      | "$JQ" -r --argjson n "$issue" '.items[] | select(.content.number==$n) | .id' | head -1)"
+  [ -n "$item" ] || { log "project: add #$issue failed"; return 1; }
+  log "project: added #$issue"
+
+  labels="$("$GH" api "repos/$REPO/issues/$issue" --jq '.labels[].name' 2>/dev/null || true)"
+  agent="$(echo "$labels" | grep '^agent:' | head -1 | cut -d: -f2)"
+  priority="$(echo "$labels" | grep -E '^p[0-3]$' | head -1)"
+  set_issue_field "$issue" "Status" "Todo"
+  [ -n "$agent" ] && set_issue_field "$issue" "Agent" "$agent"
+  [ -n "$priority" ] && set_issue_field "$issue" "Priority" "$priority"
 }
 
 # ----------------------------------------------------------------- issue
@@ -186,17 +264,24 @@ cmd_issue() {
   [ -n "$title" ] || die "issue: --title required"
   [ -n "$body" ] && [ -f "$body" ] || body="/dev/null"
 
-  # de-duplicate on a stable marker before creating anything
+  # de-duplicate on the exact hidden marker (GitHub text search matches tokens,
+  # not the full key, so it can return a different issue).
   if [ -n "$key" ]; then
     local existing
-    existing="$("$GH" issue list --repo "$REPO" --state all --search "automation-key:$key in:body" \
-      --json number --jq '.[0].number // empty' 2>/dev/null)"
+    existing="$("$GH" api --paginate "repos/$REPO/issues?state=all&per_page=100" 2>/dev/null \
+      | "$JQ" -r --arg marker "automation-key:$key -->" \
+        '.[] | select(.pull_request == null) | select((.body // "") | contains($marker)) | .number' 2>/dev/null | head -1)"
     if [ -n "$existing" ]; then
       log "issue already exists: #$existing (key $key)"
       echo "$existing"
       return 0
     fi
   fi
+
+  # Accept both `--area backend` and `--area area:backend` (same for type/agent).
+  if [ -n "$area" ]; then case "$area" in area:*) ;; *) area="area:$area" ;; esac; fi
+  if [ -n "$type" ]; then case "$type" in type:*) ;; *) type="type:$type" ;; esac; fi
+  if [ -n "$agent" ]; then case "$agent" in agent:*) ;; *) agent="agent:$agent" ;; esac; fi
 
   local all="" l
   for l in $(echo "$labels" | tr ',' ' ') "$priority" "$area" "$type" "$agent"; do
@@ -225,7 +310,56 @@ cmd_issue() {
   num="$(echo "$url" | sed 's#.*/##')"
   log "created issue #$num $url"
   add_to_project "$num" || true
+  bash "$SCRIPT_DIR/night.sh" issue-add "$num" >/dev/null 2>&1 || true
   echo "$num"
+}
+
+cmd_issue_start() {
+  local n="${1:-}"
+  case "$n" in ''|*[!0-9]*) die "issue-start: not a number: '$n'" ;; esac
+  ensure_project >/dev/null || return 3
+  add_to_project "$n" >/dev/null 2>&1 || true
+  set_issue_status "$n" "In Progress"
+  echo "$n"
+}
+
+cmd_issue_done() {
+  local n="${1:-}" msg="${2:-}"
+  case "$n" in ''|*[!0-9]*) die "issue-done: not a number: '$n'" ;; esac
+  ensure_project >/dev/null || return 3
+  add_to_project "$n" >/dev/null 2>&1 || true
+  if [ -n "$msg" ]; then
+    "$GH" issue close "$n" --repo "$REPO" --comment "$msg" >/dev/null 2>&1 \
+      || log "issue close #$n failed"
+  else
+    "$GH" issue close "$n" --repo "$REPO" >/dev/null 2>&1 \
+      || log "issue close #$n failed"
+  fi
+  set_issue_status "$n" "Done"
+  echo "$n"
+}
+
+cmd_issue_sync() {
+  ensure_project >/dev/null || return 3
+  local rows row num state status
+  rows="$("$GH" project item-list "$PROJECT_NUM" --owner "$PROJECT_OWNER" --format json 2>/dev/null \
+    | "$JQ" -r '.items[] | "\(.content.number)|\(.status // "")"' 2>/dev/null || true)"
+  while IFS= read -r row; do
+    [ -n "$row" ] || continue
+    num="${row%%|*}"
+    state="${row##*|}"
+    status="$(echo "$rows" | grep "^$num|" | head -1 | cut -d'|' -f2)"
+    if [ -z "$status" ]; then
+      add_to_project "$num" >/dev/null 2>&1 || true
+      if [ "$state" = "CLOSED" ]; then set_issue_status "$num" "Done"; fi
+    elif [ "$state" = "CLOSED" ] && [ "$status" != "Done" ]; then
+      set_issue_status "$num" "Done"
+    elif [ "$state" = "OPEN" ] && [ "$status" = "Done" ]; then
+      set_issue_status "$num" "Todo"
+    fi
+  done < <("$GH" api --paginate "repos/$REPO/issues?state=all&per_page=100" 2>/dev/null \
+    | "$JQ" -r '.[] | select(.pull_request == null) | "\(.number)|\(if .state=="closed" then "CLOSED" else "OPEN" end)"' 2>/dev/null || true)
+  log "issue sync complete"
 }
 
 # -------------------------------------------------------------------- pr
@@ -242,7 +376,8 @@ cmd_pr() {
   [ -n "$body" ] && [ -f "$body" ] || body="/dev/null"
 
   local ahead
-  ahead="$("$GIT" -C "$WT" rev-list --count origin/master..HEAD 2>/dev/null || echo 0)"
+  ahead="$("$GIT" -C "$WT" rev-list --count origin/master..HEAD 2>/dev/null)" \
+    || die "cannot count commits ahead of origin/master"
   if [ "$ahead" -eq 0 ]; then
     log "nothing to release: no commits ahead of origin/master"
     echo 0
@@ -259,6 +394,7 @@ cmd_pr() {
       log "pr update failed: $(cat "$err")"; rm -f "$err"; exit 1
     fi
     rm -f "$err"
+    bash "$SCRIPT_DIR/night.sh" set-pr "$existing" >/dev/null 2>&1 || true
     echo "$existing"
     return 0
   fi
@@ -269,6 +405,7 @@ cmd_pr() {
   rm -f "$err"
   num="$(echo "$url" | sed 's#.*/##')"
   log "created PR #$num $url"
+  bash "$SCRIPT_DIR/night.sh" set-pr "$num" >/dev/null 2>&1 || true
   echo "$num"
 }
 
@@ -278,7 +415,10 @@ case "${1:-}" in
   project) ensure_project ;;
   add-to-project) shift; add_to_project "$@" ;;
   issue) shift; cmd_issue "$@" ;;
+  issue-start) shift; cmd_issue_start "$@" ;;
+  issue-done) shift; cmd_issue_done "$@" ;;
+  issue-sync) cmd_issue_sync ;;
   pr) shift; cmd_pr "$@" ;;
   repo) echo "$REPO" ;;
-  *) echo "usage: github-sync.sh {labels|milestone|project|add-to-project <n>|issue ...|pr ...|repo}" >&2; exit 1 ;;
+  *) echo "usage: github-sync.sh {labels|milestone|project|add-to-project <n>|issue ...|issue-start <n>|issue-done <n> [comment]|issue-sync|pr ...|repo}" >&2; exit 1 ;;
 esac

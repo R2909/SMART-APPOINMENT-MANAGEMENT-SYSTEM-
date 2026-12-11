@@ -27,6 +27,9 @@ is the second layer; the guard is the first.
   disjoints the branch and wedges the next prep. The repo is configured accordingly.
 - Never `push --force`, never delete a branch, never rewrite published history.
 - Never commit `.env*`, secrets, `node_modules/`, `.next/`, `coverage/`, `.automation/`.
+- A phase starts only through `night.sh phase-start`. It refuses outside 20:00–02:00, more than
+  90 minutes late, or a read-only worktree, and records `skipped`/`blocked`. Long phases call
+  `night.sh heartbeat`; a lock older than 90 minutes is stale.
 
 ## 3. Who commits
 
@@ -57,10 +60,15 @@ Report filenames, state files, issue attribution and PR titles must use that val
 ## 6. GitHub conventions
 
 - Issues are created only through `scripts/automation/github-sync.sh issue` (labels, milestone, project).
-- Every issue carries exactly one `area:*`, one `type:*`, one `p0|p1|p2|p3` and the owning `agent:*` label.
-  Labels are validated against an allowlist; invalid labels abort creation.
-- Issues are de-duplicated by `--key`; re-running a phase must not open a second issue.
-- PRs target `master`, are never merged by an agent, and list `Refs #<issue>` for everything touched.
+- Every issue carries exactly one `area:*`, one `type:*`, one `p0|p1|p2|p3` and the owning `agent:*`
+  label. Labels are validated against an allowlist; invalid labels abort creation.
+- Issues are de-duplicated by the exact `--key` marker; re-running a phase must not open a second issue.
+- The board is project #2 `SAMS Delivery` (project #1 is closed) with `Status` = **Todo / In Progress /
+  Done**; `Agent` and `Priority` mirror the labels. Lifecycle:
+  `issue` (Todo) → `issue-start <n>` (In Progress) → `issue-done <n> "evidence"` (closed + Done);
+  `issue-sync` reconciles closed → Done and reopened → Todo, and runs at `night.sh prep`.
+- PRs target `master`, are never merged by an agent, and list `Closes #<n>` for completed work and
+  `Refs #<issue>` for partial work.
 - If the token lacks the `project` scope, project calls report `PROJECT_SCOPE_MISSING` and must be
   recorded in the phase note instead of failing the night.
 
