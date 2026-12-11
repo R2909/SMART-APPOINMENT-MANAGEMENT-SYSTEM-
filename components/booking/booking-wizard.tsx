@@ -38,7 +38,7 @@ import type {
   TimeSlot,
 } from "@/lib/domain/types";
 import { useI18n } from "@/lib/i18n/client";
-import { localizeLanguage, localizeSessionType } from "@/lib/i18n/data";
+import { localizeSessionType } from "@/lib/i18n/data";
 import { cn } from "@/lib/utils";
 
 type Day = { date: string; label: string; short: string; weekday: string };

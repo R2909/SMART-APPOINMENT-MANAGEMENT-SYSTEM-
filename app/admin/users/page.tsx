@@ -33,10 +33,10 @@ export default async function AdminUsersPage() {
           <table className="w-full min-w-[600px] text-start text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="p-3 text-start font-medium">{t("الاسم")}</th>
-                <th className="p-3 text-start font-medium">{t("البريد")}</th>
-                <th className="p-3 text-start font-medium">{t("الدور")}</th>
-                <th className="p-3 text-start font-medium">{t("أُنشئ")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("الاسم")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("البريد")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("الدور")}</th>
+                <th scope="col" className="p-3 text-start font-medium">{t("أُنشئ")}</th>
               </tr>
             </thead>
             <tbody>
