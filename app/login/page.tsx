@@ -19,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function LoginPage() {
   const { t } = await getI18n();
   const guestEnabled = !isSupabaseMode;
+  const showDemoAccounts = process.env.NODE_ENV === "development" && !isSupabaseMode;
   return (
     <div className="container-page grid min-h-[calc(100svh-4rem)] items-center gap-8 py-10 lg:grid-cols-2">
       <Card className="mx-auto w-full max-w-md">
@@ -47,20 +48,22 @@ export default async function LoginPage() {
               {t("أنشئ حسابًا")}
             </Link>
           </p>
-          <div className="rounded-xl border border-dashed border-border bg-muted/40 p-3 text-xs leading-6 text-muted-foreground">
-            <p className="font-semibold text-foreground">
-              {t("حسابات تجريبية")}
-            </p>
-            <p dir="ltr" className="text-start">
-              patient@demo.com / patient123
-            </p>
-            <p dir="ltr" className="text-start">
-              doctor@demo.com / doctor123
-            </p>
-            <p dir="ltr" className="text-start">
-              admin@demo.com / admin123
-            </p>
-          </div>
+          {showDemoAccounts ? (
+            <div className="rounded-xl border border-dashed border-border bg-muted/40 p-3 text-xs leading-6 text-muted-foreground">
+              <p className="font-semibold text-foreground">
+                {t("حسابات تجريبية")}
+              </p>
+              <p dir="ltr" className="text-start">
+                patient@demo.com / patient123
+              </p>
+              <p dir="ltr" className="text-start">
+                doctor@demo.com / doctor123
+              </p>
+              <p dir="ltr" className="text-start">
+                admin@demo.com / admin123
+              </p>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
       <div className="relative hidden h-[560px] overflow-hidden rounded-3xl lg:block">
