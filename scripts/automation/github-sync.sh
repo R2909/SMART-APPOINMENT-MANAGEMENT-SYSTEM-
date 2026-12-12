@@ -29,6 +29,7 @@ PROJECT_ID=""
 PROJECT_NUM=""
 PROJECT_OWNER="@me"
 PROJECT_TITLE="SAMS Delivery"
+PROJECT_FIELDS=""
 
 AREAS="frontend backend db uiux qa devops docs"
 TYPES="feature bug chore tech-debt"
@@ -139,6 +140,7 @@ project_load() {
   PROJECT_ID=""
   PROJECT_NUM=""
   PROJECT_OWNER="@me"
+  PROJECT_FIELDS=""
   if [ -f "$PROJECT_FILE" ]; then
     PROJECT_ID="$("$JQ" -r '.id // empty' "$PROJECT_FILE" 2>/dev/null)"
     PROJECT_NUM="$("$JQ" -r '.number // empty' "$PROJECT_FILE" 2>/dev/null)"
@@ -206,7 +208,10 @@ set_issue_field() { # issue field value
   [ -n "$value" ] || return 0
   [ -n "$PROJECT_NUM" ] || project_load
   [ -n "$PROJECT_NUM" ] || return 0
-  if ! project_field_names | grep -qx "$field"; then
+  if [ -z "$PROJECT_FIELDS" ]; then
+    PROJECT_FIELDS="$(project_field_names)"
+  fi
+  if ! printf '%s\n' "$PROJECT_FIELDS" | grep -qx "$field"; then
     return 0
   fi
   "$GH" project item-edit "$PROJECT_NUM" --owner "$PROJECT_OWNER" \
@@ -364,6 +369,7 @@ cmd_issue_sync() {
     elif [ "$state" = "OPEN" ] && [ "$status" = "Done" ]; then
       set_issue_status "$num" "Todo"
     fi
+    sleep 1
   done < <("$GH" api --paginate "repos/$REPO/issues?state=all&per_page=100" 2>/dev/null \
     | "$JQ" -r '.[] | select(.pull_request == null) | "\(.number)|\(if .state=="closed" then "CLOSED" else "OPEN" end)"' 2>/dev/null || true)
   log "issue sync complete"
