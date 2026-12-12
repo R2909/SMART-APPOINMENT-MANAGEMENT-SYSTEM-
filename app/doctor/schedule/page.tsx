@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { CalendarRange, Clock3 } from "lucide-react";
 
+import { AvailabilityEditor } from "@/components/doctor/availability-editor";
+import { DoctorBlockedState } from "@/components/doctor/doctor-blocked-state";
 import { PageHeader } from "@/components/page-header";
-import { Card, CardContent } from "@/components/ui/card";
 import { requirePageRole } from "@/lib/auth/guards";
 import { getI18n } from "@/lib/i18n/server";
+import { getDoctorAppointments } from "@/lib/services/queries";
 import { getDoctorSchedule } from "@/lib/services/schedule";
-import { clinicDateToUtc, formatDateAr, weekdayName } from "@/lib/time";
+import { todayInClinic } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -18,92 +19,34 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DoctorSchedulePage() {
   const user = await requirePageRole(["doctor"]);
   const { locale, t } = await getI18n();
-  if (!user.doctorId) return null;
-  const { rules, exceptions } = await getDoctorSchedule(user.doctorId);
+  if (!user.doctorId) return <DoctorBlockedState />;
+
+  const [{ rules, exceptions }, appointments] = await Promise.all([
+    getDoctorSchedule(user.doctorId),
+    getDoctorAppointments(user.doctorId, locale),
+  ]);
+  const now = Date.now();
+  const upcomingCount = appointments.filter(
+    (appointment) =>
+      new Date(appointment.startAt).getTime() > now &&
+      appointment.status !== "cancelled",
+  ).length;
 
   return (
-    <div className="container-page py-10">
+    <div>
       <PageHeader
         eyebrow={t("التوفر")}
         title={t("أوقات العمل")}
         description={t(
-          "عرض لقواعد التوفّر الحالية. التعديل الكامل متاح للإدارة في هذا الإصدار.",
+          "حدّد أيام عملك الأسبوعية والاستثناءات. يمكنك تعديل جدولك فقط — تعديل جداول الأطباء الآخرين متاح للإدارة.",
         )}
       />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardContent className="space-y-3 pt-5">
-            <h2 className="flex items-center gap-2 text-lg font-bold">
-              <CalendarRange className="size-5 text-primary" />
-              {t("القاعدة الأسبوعية")}
-            </h2>
-            <ul className="divide-y divide-border text-sm">
-              {rules.map((rule) => (
-                <li
-                  key={`${rule.weekday}-${rule.startTime}`}
-                  className="flex items-center justify-between py-2.5"
-                >
-                  <span className="font-medium">
-                    {weekdayName(locale, rule.weekday)}
-                  </span>
-                  <span className="text-xs text-muted-foreground" dir="ltr">
-                    {rule.startTime} – {rule.endTime}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {rules.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("لا توجد قواعد بعد.")}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="space-y-3 pt-5">
-            <h2 className="flex items-center gap-2 text-lg font-bold">
-              <Clock3 className="size-5 text-primary" />
-              {t("الاستثناءات")}
-            </h2>
-            {exceptions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("لا توجد إجازات أو فترات محجوبة.")}
-              </p>
-            ) : (
-              <ul className="divide-y divide-border text-sm">
-                {exceptions.map((exception, index) => (
-                  <li
-                    key={`${exception.date}-${index}`}
-                    className="flex items-center justify-between py-2.5"
-                  >
-                    <div>
-                      <p className="font-medium">
-                        {formatDateAr(
-                          clinicDateToUtc(exception.date).toISOString(),
-                          { day: "numeric", month: "long" },
-                          locale,
-                        )}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {exception.note
-                          ? t(exception.note)
-                          : exception.reason
-                            ? t(exception.reason)
-                            : t("استثناء")}
-                      </p>
-                    </div>
-                    <span className="text-xs text-muted-foreground" dir="ltr">
-                      {exception.isClosed
-                        ? t("مغلق")
-                        : `${exception.startTime ?? ""} – ${exception.endTime ?? ""}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <AvailabilityEditor
+        initialRules={rules}
+        initialExceptions={exceptions}
+        upcomingCount={upcomingCount}
+        today={todayInClinic()}
+      />
     </div>
   );
 }

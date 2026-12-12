@@ -33,6 +33,13 @@ const envSchema = z.object({
     z.enum(["true", "false"]).optional(),
   ),
   AUTH_SECRET: optionalString,
+  /**
+   * Shared secret for the scheduled pending-expiry sweep
+   * (`app/api/cron/expire-pending`). Vercel Cron sends
+   * `Authorization: Bearer $CRON_SECRET` when this is set on the project; the
+   * route returns 503 without it. Optional so builds and local demos boot.
+   */
+  CRON_SECRET: optionalString,
   CLINIC_TIMEZONE: z.string().trim().min(1).default("Asia/Riyadh"),
   SECONDARY_TIMEZONE: z.string().trim().min(1).default("Europe/Istanbul"),
   CANCELLATION_CUTOFF_HOURS: z.coerce

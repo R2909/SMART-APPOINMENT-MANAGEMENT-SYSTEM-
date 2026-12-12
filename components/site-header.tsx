@@ -22,7 +22,11 @@ function linksForRole(role: string | undefined, t: (key: string) => string) {
   if (role === "admin") {
     return [...base, { href: "/admin", label: t("لوحة الإدارة") }];
   }
-  return [...base, { href: "/appointments", label: t("مواعيدي") }];
+  return [
+    ...base,
+    { href: "/appointments", label: t("مواعيدي") },
+    { href: "/account", label: t("حسابي") },
+  ];
 }
 
 export async function SiteHeader() {

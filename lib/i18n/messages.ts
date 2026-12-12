@@ -507,6 +507,42 @@ export const messages: Record<string, Translation> = {
     tr: "Bu randevu düzenlemeye kapalı çünkü",
   },
 
+  // Patient account
+  "حسابي": { en: "My account", tr: "Hesabım" },
+  "بيانات حسابك ومواعيدك في مكان واحد.": {
+    en: "Your account details and appointments in one place.",
+    tr: "Hesap bilgileriniz ve randevularınız tek yerde.",
+  },
+  "الملف الشخصي": { en: "Profile", tr: "Profil" },
+  "لغة الواجهة": { en: "Interface language", tr: "Arayüz dili" },
+  "ملخص المواعيد": { en: "Appointment summary", tr: "Randevu özeti" },
+  "إجمالي المواعيد": { en: "Total appointments", tr: "Toplam randevu" },
+  "مواعيدك القادمة": {
+    en: "Your upcoming appointments",
+    tr: "Yaklaşan randevularınız",
+  },
+  "تعديل بيانات الحساب غير متاح بعد. تواصل مع فريق الرعاية لتحديث اسمك أو بريدك.": {
+    en: "Editing account details is not available yet. Contact the care team to update your name or email.",
+    tr: "Hesap bilgilerini düzenlemek henüz mümkün değil. Adınızı veya e-postanızı güncellemek için bakım ekibiyle iletişime geçin.",
+  },
+  "الجلسة الحالية جلسة زائر؛ المواعيد المحفوظة هنا لا ترتبط بحساب دائم.": {
+    en: "This session is a guest session; appointments saved here are not tied to a permanent account.",
+    tr: "Bu oturum misafir oturumudur; burada kaydedilen randevular kalıcı bir hesaba bağlı değildir.",
+  },
+  "لا توجد مواعيد بعد": { en: "No appointments yet", tr: "Henüz randevu yok" },
+  "احجز موعدك الأول وستجد هنا ملخصًا لكل ما يخصك.": {
+    en: "Book your first appointment and your summary will appear here.",
+    tr: "İlk randevunuzu alın; özetiniz burada görünecek.",
+  },
+  "تعذّر تحميل حسابك": {
+    en: "We could not load your account",
+    tr: "Hesabınız yüklenemedi",
+  },
+  "جرّب تحديث الصفحة. بياناتك لم تتغير.": {
+    en: "Try refreshing the page. Your data has not changed.",
+    tr: "Sayfayı yenilemeyi deneyin. Verileriniz değişmedi.",
+  },
+
   // Assistant
   "مساعد سكينة": { en: "Sakina Assistant", tr: "Sakina Asistanı" },
   "إرشاد للحجز · لا يقدم تشخيصًا": {

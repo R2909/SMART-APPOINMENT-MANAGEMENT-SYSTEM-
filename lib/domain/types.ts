@@ -89,6 +89,14 @@ export interface Appointment {
   genderPreference: GenderPreference;
   reason?: string;
   idempotencyKey?: string;
+  /**
+   * Deadline of a `pending` hold (mirrors `appointments.expires_at`). Absent for
+   * rows that never carried a hold (confirmed/completed/cancelled/no_show) and
+   * for legacy seed data written before the expiry feature.
+   */
+  expiresAt?: string;
+  /** When the expiry sweeper cancelled the hold (mirrors `appointments.expired_at`). */
+  expiredAt?: string;
   version: number;
   createdAt: string;
   updatedAt: string;

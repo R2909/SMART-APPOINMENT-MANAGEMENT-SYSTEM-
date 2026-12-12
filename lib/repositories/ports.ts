@@ -126,6 +126,13 @@ export interface AppointmentRepository {
   /** Appointments that still occupy the doctor's calendar (excludes cancelled). */
   listActiveByDoctor(doctorId: string): Promise<Appointment[]>;
   /**
+   * Cancels up to `limit` `pending` appointments whose hold deadline passed and
+   * returns how many rows were swept. Idempotent; safe to call repeatedly.
+   * Supabase delegates to `public.expire_stale_appointments(int)` (service_role
+   * only, migration 0010); the static adapter sweeps the in-memory store.
+   */
+  expireStalePending(limit: number): Promise<number>;
+  /**
    * Atomic booking write. Resolves idempotency replay, checks for an active
    * overlap, and inserts under a per-doctor lock (static) or transaction
    * (Supabase) — never "check in the service, insert later".
