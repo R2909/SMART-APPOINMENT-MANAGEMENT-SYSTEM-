@@ -3,13 +3,13 @@
 **Document type:** Formal test report  
 **Project:** Sakina — Smart Appointment Management System  
 **Stack:** Next.js 15, React 19, TypeScript, Supabase, Vitest, pgTAP  
-**Status:** Passed (application suite 28 files / 285 tests); Supabase Cloud migrations `0001`–`0011` applied and pgTAP verified on cloud (71 assertions via MCP + 6-case probe for 0006); local Node pgTAP runner not yet used (connection strings empty; not automated in CI)
+**Status:** Passed (application suite 35 files / 336 tests); Supabase Cloud migrations `0001`–`0011` applied and pgTAP verified on cloud (71 assertions via MCP + 6-case probe for 0006); local Node pgTAP runner not yet used (connection strings empty; not automated in CI)
 
 ---
 
 ## 1. Executive Summary
 
-The application test suite comprises **28 test files and 285 test cases**, all passing (~26s). The suite covers domain time rules, booking invariants, authentication, internationalization, the four GoF patterns, AI action/policy/provider/session/verify behavior, database-runner helpers, repository contracts and concurrency, notification identity, and the end-to-end booking lifecycle. Type checking and the production build also pass.
+The application test suite comprises **35 test files and 336 test cases**, all passing. The suite covers domain time rules, booking invariants, authentication, internationalization, the eight GoF patterns (Factory Method, Strategy, Observer, Adapter, Facade, Template Method, Singleton, Command), AI action/policy/provider/session/verify behavior, database-runner helpers, repository contracts and concurrency, notification identity, admin bulk review, CSV reports, and the end-to-end booking lifecycle. Type checking and the production build also pass.
 
 A clean staged-tree checkout was verified with `npm ci`, `npm run build`, and `npm run test:run`; all succeeded without a local `.env.local`.
 
@@ -24,7 +24,7 @@ The testing effort verifies:
 1. Booking correctness: conflict prevention, slot membership, idempotency, cancellation cutoff, and status transitions.
 2. Authorization: patient, doctor, and administrator boundaries.
 3. Availability: clinic timezone handling, half-open intervals, blocked ranges, and booked slots.
-4. Design pattern behavior: notification creation, channel delivery, event publication, and AI provider adaptation.
+4. Design pattern behavior: notification creation, channel delivery, event publication, AI provider adaptation, booking-flow facade aggregation, CSV report template/injection guard, process-wide runtime singleton, and command-based bulk admin review.
 5. Data-access contracts: atomic `createIfSlotFree`, replay, conflict, reschedule rejection, and cancellation release.
 6. Database security: RLS policies, RPC authorization, exclusion constraints, and append-only audit events.
 7. Build reproducibility: a clean public checkout installs, builds, and tests without private files.
@@ -80,7 +80,7 @@ Server-only mock: `tests/mocks/server-only.ts`
 
 ### 5.1 Unit Tests
 
-24 unit files:
+30 unit files:
 
 | File | Coverage Focus |
 |------|----------------|
@@ -108,6 +108,12 @@ Server-only mock: `tests/mocks/server-only.ts`
 | `tests/unit/patterns/strategy.test.ts` | Injected channels, failure isolation, missing-channel handling |
 | `tests/unit/patterns/observer.test.ts` | Multi-subscriber delivery, failure isolation, unsubscribe |
 | `tests/unit/patterns/adapter.test.ts` | Gemini request-response mapping, prompt building, emergency/diagnosis guardrails, PII redaction |
+| `tests/unit/patterns/facade.test.ts` | Booking wizard data aggregation and localization, doctor booking context with availability, missing/deactivated doctors, no-services doctor |
+| `tests/unit/patterns/template-method.test.ts` | Fixed report hook order, validation before hooks, BOM/header/CRLF CSV output, filename sanitization, RFC 4180 quoting, CSV formula-injection guard, filter normalization |
+| `tests/unit/patterns/singleton.test.ts` | Process-wide `AppRuntime` instance, memoized repositories/event bus via container, reset behavior, survival across module reload (`globalThis`) |
+| `tests/unit/patterns/command.test.ts` | Approve/reject/cancel command delegation, invoker outcome mapping, non-throwing rejection capture, sequential execution, empty batch |
+| `tests/unit/reports.test.ts` | Appointments/outbox CSV rows and clinic-date filtering, defaults, authorization before dispatch, unknown kinds, invalid filters mapped to `INVALID_INPUT` with no CSV body |
+| `tests/unit/reports-route.test.ts` | Admin CSV download headers, outbox route, 400 invalid range, 401/403/404 responses without CSV leakage |
 
 ### 5.2 Contract Tests
 
@@ -120,12 +126,13 @@ Server-only mock: `tests/mocks/server-only.ts`
 
 ### 5.3 Integration Tests
 
-2 integration files:
+3 integration files:
 
 | File | Coverage Focus |
 |------|----------------|
 | `tests/integration/booking-service.test.ts` | Full booking lifecycle, reschedule status rules by actor, audit and notification side effects, approval, rejection, cancellation, completion, no-show, forbidden actions, invalid transitions |
 | `tests/integration/notification-outbox-identity.test.ts` | Outbox identity through the real event bus: legacy null/empty owner handling and no cross-patient leakage |
+| `tests/integration/admin-bulk-review.test.ts` | Bulk approve/reject Command flow: sequential per-item outcomes, validated reason, failures not aborting the batch, unexpected error mapping to `UNAVAILABLE`, auth/role/schema rejection, bulk schema coercion |
 
 ### 5.4 Database Tests (pgTAP)
 
@@ -147,9 +154,8 @@ Server-only mock: `tests/mocks/server-only.ts`
 ### 6.1 Application Suite
 
 ```
-Test Files  28 passed (28)
-Tests       285 passed (285)
-Duration    ~26s
+Test Files  35 passed (35)
+Tests       336 passed (336)
 ```
 
 ### 6.2 Static Quality Gates
@@ -157,7 +163,7 @@ Duration    ~26s
 | Gate | Command | Result |
 |------|---------|--------|
 | TypeScript | `npm run typecheck` | Passed (exit 0) |
-| Unit + contract + integration tests | `npm run test:run` | 28 files / 285 tests passed |
+| Unit + contract + integration tests | `npm run test:run` | 35 files / 336 tests passed |
 | Coverage | `npm run test:coverage` | Thresholds passed |
 | Production build | `npm run build` | Passed; all routes compiled |
 | Environment validation | `npm run env:check` | Passed in static mode |
@@ -167,10 +173,10 @@ Duration    ~26s
 ### 6.3 Coverage
 
 ```
-Statements : 70.85%
-Branches   : 62.14%
-Functions  : 65.1%
-Lines      : 73.35%
+Statements : 76.66%
+Branches   : 68.3%
+Functions  : 73.79%
+Lines      : 78.68%
 ```
 
 Thresholds are enforced by `npm run test:coverage` and passed. Coverage is deliberately concentrated on correctness-critical code; translation dictionaries, seed data, and the Supabase adapter are excluded from the unit coverage gate because they are either declarative or covered by database tests.
@@ -205,6 +211,8 @@ Thresholds are enforced by `npm run test:coverage` and passed. Coverage is delib
 | PDF-12 AI guides, never diagnoses or treats | AI service and guardrail tests |
 | PDF-13 Admin manages doctors, services, and appointments | Integration tests and manual admin verification |
 | PDF-14 System checks confirmation and availability | Booking service tests, pgTAP booking tests |
+| Assignment 1 — Facade + Template Method | `patterns/facade.test.ts`, `patterns/template-method.test.ts`, `reports.test.ts`, `reports-route.test.ts` |
+| Assignment 2 — Singleton + Command | `patterns/singleton.test.ts`, `patterns/command.test.ts`, `admin-bulk-review.test.ts` |
 
 ---
 
@@ -285,8 +293,8 @@ Thresholds are enforced by `npm run test:coverage` and passed. Coverage is delib
 | Gate | Command | Result |
 |------|---------|--------|
 | TypeScript | `npm run typecheck` | Passed |
-| Unit, contract, and integration | `npm run test:run` | 28 files / 285 tests passed |
-| Coverage | `npm run test:coverage` | Gates passed; 73.35% lines overall |
+| Unit, contract, and integration | `npm run test:run` | 35 files / 336 tests passed |
+| Coverage | `npm run test:coverage` | Gates passed; 78.68% lines overall |
 | Production build | `npm run build` | Passed |
 | Environment check | `npm run env:check` | Passed in static mode |
 | Database suite | `npm run test:db` / MCP | CI: not automated; Node runner pending `DATABASE_URL`/`DIRECT_URL`; cloud migrations 0001–0011 applied 2026-12-18; pgTAP 0001–0005 passed via MCP (71 assertions) + 0006 probe passed |

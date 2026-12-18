@@ -55,6 +55,8 @@ The active adapter is selected in `lib/container.ts`; services and design patter
 | `/admin/services` | Activate/deactivate services |
 | `/admin/outbox` | Notification outbox (simulated delivery) |
 | `/admin/users` | Users |
+| `/admin/reports` | Admin CSV exports (appointments, outbox) by clinic-date range |
+| `/api/admin/reports/[report]` | Admin-only CSV route (`appointments` or `outbox`, `from`/`to` clinic dates) |
 | `/api/cron/expire-pending` | Cron route that expires stale pending holds (requires `CRON_SECRET`) |
 
 ---
@@ -70,6 +72,8 @@ The active adapter is selected in `lib/container.ts`; services and design patter
 - Primary clinic timezone `Asia/Riyadh` with a secondary `Europe/Istanbul` display.
 - Gemini-only AI assistant with guardrails: emergency escalation, diagnosis refusal, PII redaction (including truncated phone prefixes), signed HMAC question-budget cookie (`AUTH_SECRET`), conversation limits, catalog-grounded prompts, output verification, and a deterministic unavailable fallback when no key is configured. Guardrail safety replies do not consume the question budget.
 - Simulated email/SMS notifications and an admin outbox.
+- Admin bulk approve/reject of pending appointments with per-item outcomes (partial success; one failed item does not abort the batch).
+- Admin CSV reports for appointments and the notification outbox: UTF-8 with BOM, CSV formula-injection guard, inclusive clinic-date range (`from`/`to`), admin-only.
 - Unit, contract, integration, and pgTAP test suites.
 
 ---
@@ -90,7 +94,7 @@ Composition   lib/container.ts
 - Repository ports/adapters isolate persistence; the repository adapter owns the final booking race decision.
 - Components never import services, repositories, the container, or the Supabase admin client.
 - `lib/domain/**` contains no React, Next.js, or Supabase imports.
-- GoF patterns: **Factory Method** (`lib/notifications/**`), **Strategy** (`lib/notifications/channel.ts`, `channels/**`, `dispatcher.ts`), **Observer** (`lib/events/**`), **Adapter** (`lib/ai/provider.ts`, `adapters/**`, `service.ts`).
+- Eight GoF patterns: **Factory Method** (`lib/notifications/**`), **Strategy** (`lib/notifications/channel.ts`, `channels/**`, `dispatcher.ts`), **Observer** (`lib/events/**`), **Adapter** (`lib/ai/provider.ts`, `adapters/**`, `service.ts`), **Facade** (`lib/facades/booking-flow.facade.ts` — service-layer entry point for the booking wizard and doctor booking page), **Template Method** (`lib/reports/report-template.ts`, `appointments-report.ts`, `outbox-report.ts`, `registry.ts`), **Singleton** (`lib/runtime/app-runtime.ts`, delegated from `lib/container.ts`), **Command** (`lib/commands/command.ts`, `lib/commands/appointment-commands.ts`; bulk review action and `components/admin/bulk-pending-actions.tsx`).
 - `lib/config/env.ts` validates configuration at startup.
 
 Full documentation: [`DESIGN-PATTERNS.md`](./DESIGN-PATTERNS.md).
@@ -170,8 +174,8 @@ npm run test:coverage
 npm run test:db      # Node pgTAP runner against Supabase Cloud
 ```
 
-- **Application suite:** 28 test files / 285 tests (unit, contract, integration), all passing.
-- **Coverage totals:** statements 70.85%, branches 62.14%, functions 65.1%, lines 73.35% (critical-path gates enforced).
+- **Application suite:** 35 test files / 336 tests (unit, contract, integration), all passing.
+- **Coverage totals:** statements 76.66%, branches 68.3%, functions 73.79%, lines 78.68% (critical-path gates enforced).
 - **Database suite:** 6 pgTAP files / 77 assertions; cloud verification on 2026-12-18 via Supabase MCP (`0001`–`0005` = 71 assertions, `0006` = 6-case transactional probe).
 
 See [`TESTING.md`](./TESTING.md) for inventory and traceability.
@@ -203,6 +207,7 @@ npm run test:db          # pgTAP tests via pure-Node pg runner against Supabase 
 - [`INSTALLATION.md`](./INSTALLATION.md) — Installation and deployment guide.
 - [`TESTING.md`](./TESTING.md) — Testing report and requirement traceability.
 - [`DESIGN-PATTERNS.md`](./DESIGN-PATTERNS.md) — Software design and design pattern report.
+- Assignment homework reports: [`homework/ASSIGNMENT-1-EN.md`](./homework/ASSIGNMENT-1-EN.md), [`homework/ASSIGNMENT-1-TR.md`](./homework/ASSIGNMENT-1-TR.md), [`homework/ASSIGNMENT-2-EN.md`](./homework/ASSIGNMENT-2-EN.md), [`homework/ASSIGNMENT-2-TR.md`](./homework/ASSIGNMENT-2-TR.md).
 
 ---
 
