@@ -71,15 +71,9 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-### 3.2 Demo Accounts
+### 3.2 Static Mode Data
 
-| Role | Email | Password |
-|------|-------|----------|
-| Patient | `patient@demo.com` | `patient123` |
-| Doctor | `doctor@demo.com` | `doctor123` |
-| Admin | `admin@demo.com` | `admin123` |
-
-In development, the header exposes a role switcher and the login page offers guest access. Both are static-demo features.
+Static mode uses local in-memory sample data for local demos and tests. No account credentials are published in this repository; the login page supports registration and guest access in static mode.
 
 ### 3.3 Static Mode Limitations
 
@@ -96,7 +90,8 @@ In development, the header exposes a role switcher and the login page offers gue
 | Variable | Scope | Required | Description |
 |----------|-------|----------|-------------|
 | `DATA_SOURCE` | server | Yes | `static` or `supabase` |
-| `AUTH_SECRET` | server | Production static | Signs the demo session cookie; at least 32 random characters |
+| `ALLOW_STATIC_DEMO` | server | No | Unsafe override that permits static mode in production for throwaway demos; data is not durable |
+| `AUTH_SECRET` | server | Production static | Signs the static session and AI question-budget cookies; at least 32 random characters |
 | `NEXT_PUBLIC_APP_URL` | public | Yes | Canonical application URL |
 | `CLINIC_TIMEZONE` | server | No | Default `Asia/Riyadh` |
 | `SECONDARY_TIMEZONE` | server | No | Default `Europe/Istanbul` |
@@ -107,7 +102,8 @@ In development, the header exposes a role switcher and the login page offers gue
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | No | Legacy alias for the publishable key (accepted when the publishable key is unset) |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only | Supabase mode | Bypasses RLS; used by the notification outbox and seed scripts; never expose to the browser |
 | `SUPABASE_PROJECT_ID` | CLI | Supabase mode | Project reference used by `db:link` |
-| `DATABASE_URL` / `DIRECT_URL` | server/CLI | Supabase mode | PostgreSQL connection strings used by the `test:db` pgTAP runner (`DIRECT_URL` preferred, `DATABASE_URL` fallback) |
+| `DATABASE_URL` / `DIRECT_URL` | server/CLI | Optional | PostgreSQL connection strings used by the `test:db` Node pgTAP runner (`DIRECT_URL` preferred, `DATABASE_URL` fallback) |
+| `CRON_SECRET` | server | Yes (Vercel) | Shared secret for `GET /api/cron/expire-pending`; Vercel Cron sends `Authorization: Bearer`. Unset returns `503 cron_not_configured` |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | server | No | Optional Gemini AI provider (only AI provider) |
 
 ### 4.1 Configuration Consistency
@@ -201,7 +197,7 @@ The runner requires migrations to be applied and the pgTAP extension to exist (`
 - A database trigger creates a `profiles` row for every new user with the default role `patient`.
 - Roles are read from `profiles.role`, never from user-editable metadata.
 - Guest login and the development role switcher are disabled in Supabase mode.
-- The seed script creates confirmed demo accounts for patient, doctor, and administrator roles.
+- The seed script provisions the catalog and sample clinic data; no account credentials are published in this repository.
 
 ### 5.6 Post-Installation Verification
 
@@ -227,8 +223,8 @@ npm start
 
 ## 7. Vercel Deployment
 
-1. Import the repository into Vercel.
-2. Add the required environment variables under **Project Settings → Environment Variables**.
+1. Import the repository into Vercel (project `smart-appoinment-management-system`, production alias `https://smart-sakina.vercel.app`).
+2. Add the required environment variables under **Project Settings → Environment Variables**, including `CRON_SECRET`.
 3. Set `DATA_SOURCE=supabase` for production.
 4. Set `NEXT_PUBLIC_APP_URL` to the production URL.
 5. Deploy.
@@ -237,6 +233,8 @@ Operational notes:
 
 - `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed to the browser.
 - Vercel functions are stateless; static mode resets on cold start.
+- `vercel.json` schedules a Hobby-compatible daily cron at 00:00 UTC for `/api/cron/expire-pending`; stale pending holds may persist up to ~24 hours. `CRON_SECRET` must be set in Vercel and `.env.local`.
+- SEO basics: Arabic default `lang`/`dir` with localized metadata, canonical and Open Graph/Twitter tags, `sitemap.xml`/`robots.txt`, `noindex` on private routes, JSON-LD structured data, and no fabricated ratings.
 - `.github/workflows/ci.yml` is tracked and runs typecheck, tests, and build on push and pull requests to `master`.
 - A `deploy` job inside the same `ci.yml` is skipped unless `vars.VERCEL_ENABLED == 'true'` and the `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` secrets are configured; there is no separate `deploy.yml`.
 

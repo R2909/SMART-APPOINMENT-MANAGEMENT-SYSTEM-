@@ -8,10 +8,16 @@ import { Logo } from "@/components/logo";
 import { Card, CardContent } from "@/components/ui/card";
 import { isSupabaseMode } from "@/lib/config/env";
 import { getI18n } from "@/lib/i18n/server";
+import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("إنشاء حساب") };
+  const { locale, t } = await getI18n();
+  return buildPageMetadata({
+    title: t("إنشاء حساب"),
+    description: t("دقيقة واحدة تفصلك عن حجز موعدك الأول."),
+    path: "/register",
+    locale,
+  });
 }
 
 export default async function RegisterPage() {

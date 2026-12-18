@@ -3,10 +3,18 @@ import type { Metadata } from "next";
 import { ChatPanel } from "@/components/ai/chat-panel";
 import { PageHeader } from "@/components/page-header";
 import { getI18n } from "@/lib/i18n/server";
+import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("المساعد الذكي") };
+  const { locale, t } = await getI18n();
+  return buildPageMetadata({
+    title: t("المساعد الذكي"),
+    description: t(
+      "اسأل عن الخدمات أو خطوات الحجز. المساعد يرشدك فقط، ولا يقدم تشخيصًا أو علاجًا.",
+    ),
+    path: "/assistant",
+    locale,
+  });
 }
 
 export default async function AssistantPage() {

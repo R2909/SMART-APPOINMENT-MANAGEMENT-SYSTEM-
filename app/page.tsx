@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { DoctorCard } from "@/components/doctor-card";
+import { JsonLd } from "@/components/json-ld";
 import { Faq } from "@/components/landing/faq";
 import { Hero } from "@/components/landing/hero";
 import { HowItWorks } from "@/components/landing/how-it-works";
@@ -31,8 +33,26 @@ import {
   localizeService,
 } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
+import {
+  absoluteUrl,
+  buildPageMetadata,
+  getSiteUrl,
+  SITE_DESCRIPTIONS,
+  SITE_TITLES,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await getI18n();
+  const meta = buildPageMetadata({
+    title: SITE_TITLES[locale],
+    description: SITE_DESCRIPTIONS[locale],
+    path: "/",
+    locale,
+  });
+  return { ...meta, title: { absolute: SITE_TITLES[locale] } };
+}
 
 const serviceIcons = {
   s1: Sparkles,
@@ -59,8 +79,20 @@ export default async function HomePage() {
     ? localizeDoctor(featuredRaw, locale)
     : null;
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "MedicalBusiness",
+    name: locale === "ar" ? "سكينة" : "Sakina",
+    alternateName: locale === "ar" ? "Sakina" : "سكينة",
+    url: getSiteUrl(),
+    logo: absoluteUrl("/icon.svg"),
+    description: SITE_DESCRIPTIONS[locale],
+    availableLanguage: ["ar", "en", "tr"],
+  };
+
   return (
     <>
+      <JsonLd data={jsonLd} />
       <Hero featuredDoctor={featuredDoctor} />
       <TrustStrip />
       <section className="container-page py-16">

@@ -7,11 +7,10 @@ import {
   CalendarClock,
   GraduationCap,
   Languages,
-  MapPin,
   ShieldCheck,
-  Star,
 } from "lucide-react";
 
+import { JsonLd } from "@/components/json-ld";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,6 +18,7 @@ import { getAvailability } from "@/lib/services/availability";
 import { getDoctorPublicDetails } from "@/lib/services/queries";
 import { localizeSessionType } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
+import { absoluteUrl, buildPageMetadata } from "@/lib/seo";
 import {
   clinicDateToUtc,
   formatDateAr,
@@ -35,9 +35,16 @@ export async function generateMetadata({
   params: Params;
 }): Promise<Metadata> {
   const { id } = await params;
-  const { locale } = await getI18n();
+  const { locale, t } = await getI18n();
   const doctor = await getDoctorPublicDetails(id, locale);
-  return { title: doctor?.name ?? "Doctor" };
+  return buildPageMetadata({
+    title: doctor?.name ?? "Doctor",
+    description:
+      doctor?.bio ?? t("تعرّف على الطبيب، تخصصه، ولغاته قبل الحجز."),
+    path: `/doctors/${id}`,
+    locale,
+    noindex: !doctor,
+  });
 }
 
 export default async function DoctorPage({ params }: { params: Params }) {
@@ -50,8 +57,28 @@ export default async function DoctorPage({ params }: { params: Params }) {
     ? await getAvailability(doctor.id, primaryService.id, todayKey(), 10)
     : [];
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Physician",
+    name: doctor.name,
+    jobTitle: doctor.title,
+    description: doctor.bio,
+    url: absoluteUrl(`/doctors/${doctor.id}`),
+    image: absoluteUrl(doctor.image),
+    medicalSpecialty: doctor.departmentName,
+    knowsLanguage: doctor.languages,
+    additionalProperty: [
+      {
+        "@type": "PropertyValue",
+        name: "yearsExperience",
+        value: doctor.yearsExperience,
+      },
+    ],
+  };
+
   return (
     <div className="container-page py-10">
+      <JsonLd data={jsonLd} />
       <Link
         href="/doctors"
         className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -82,13 +109,8 @@ export default async function DoctorPage({ params }: { params: Params }) {
                   {doctor.title}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <Star className="size-3.5 fill-warning text-warning" />
-                    4.8 · {t("خبرة {n} سنوات", { n: doctor.yearsExperience })}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="size-3.5" />
-                    {t("الرياض، المملكة العربية السعودية")}
+                  <span>
+                    {t("خبرة {n} سنوات", { n: doctor.yearsExperience })}
                   </span>
                 </div>
                 <p className="mt-4 text-sm leading-8 text-muted-foreground">

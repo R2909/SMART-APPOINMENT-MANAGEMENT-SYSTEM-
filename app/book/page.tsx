@@ -15,6 +15,7 @@ import {
   localizeService,
 } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
+import { buildPageMetadata } from "@/lib/seo";
 import {
   CLINIC_TIMEZONE,
   addDaysKey,
@@ -28,8 +29,16 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("حجز موعد") };
+  const { locale, t } = await getI18n();
+  return buildPageMetadata({
+    title: t("حجز موعد"),
+    description: t(
+      "أربع خطوات فقط: الخدمة، الطبيب والوقت، بياناتك، ثم المراجعة. طلبك يبقى بانتظار موافقة الإدارة.",
+    ),
+    path: "/book",
+    locale,
+    noindex: true,
+  });
 }
 
 type SearchParams = Promise<{

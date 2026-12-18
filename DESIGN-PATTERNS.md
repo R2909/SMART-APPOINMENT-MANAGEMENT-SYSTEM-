@@ -89,7 +89,7 @@ Repository ports are defined in `lib/repositories/ports.ts`:
 | `CatalogRepository` | Departments, doctors, services, doctor-service links |
 | `AvailabilityRepository` | Weekly rules, date exceptions, time-only busy ranges |
 | `AppointmentRepository` | Read models, `createIfSlotFree`, and `save` |
-| `UserRepository` | Demo users and profiles |
+| `UserRepository` | Static sample users and profiles |
 | `NotificationRepository` | Notification outbox |
 | `AuditRepository` | Append-only appointment events |
 | `IdempotencyRepository` | Request replay protection |

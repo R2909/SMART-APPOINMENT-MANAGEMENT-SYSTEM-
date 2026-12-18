@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
@@ -10,6 +10,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/lib/i18n/client";
 import { dirFor } from "@/lib/i18n/config";
 import { getLocale } from "@/lib/i18n/server";
+import {
+  buildPageMetadata,
+  getSiteUrl,
+  SITE_DESCRIPTIONS,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_TITLES,
+} from "@/lib/seo";
 
 import "./globals.css";
 
@@ -37,25 +45,33 @@ const latin = localFont({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#0f766e",
+  colorScheme: "light dark",
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const brand = locale === "ar" ? "سكينة" : "Sakina";
-  const titles = {
-    ar: "سكينة | حجز مواعيد الصحة النفسية",
-    en: "Sakina | Mental Health Appointments",
-    tr: "Sakina | Ruh Sağlığı Randevuları",
-  } as const;
-  const descriptions = {
-    ar: "منصة هادئة وآمنة لحجز مواعيد الرعاية النفسية ومتابعتها، مع مساعد ذكي إرشادي.",
-    en: "A calm, safe platform for booking and managing mental health appointments, with a guidance-only AI assistant.",
-    tr: "Ruh sağlığı randevularını almak ve yönetmek için sakin, güvenli bir platform; yalnızca rehberlik eden bir yapay zekâ asistanı.",
-  } as const;
+  const base = buildPageMetadata({
+    title: SITE_TITLES[locale],
+    description: SITE_DESCRIPTIONS[locale],
+    path: "/",
+    locale,
+  });
   return {
+    metadataBase: new URL(getSiteUrl()),
+    applicationName: SITE_NAME,
     title: {
-      default: titles[locale],
+      default: SITE_TITLES[locale],
       template: `%s | ${brand}`,
     },
-    description: descriptions[locale],
+    description: SITE_DESCRIPTIONS[locale],
+    keywords: SITE_KEYWORDS[locale],
+    icons: { icon: "/icon.svg" },
+    openGraph: base.openGraph,
+    twitter: base.twitter,
+    robots: base.robots,
   };
 }
 

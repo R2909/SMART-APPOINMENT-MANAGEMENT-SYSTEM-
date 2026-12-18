@@ -49,7 +49,10 @@ const ROLE_KEY: Record<Role, string> = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return { title: t("حسابي") };
+  return {
+    title: t("حسابي"),
+    robots: { index: false, follow: false },
+  };
 }
 
 export default async function AccountPage() {

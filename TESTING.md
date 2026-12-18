@@ -91,7 +91,7 @@ Server-only mock: `tests/mocks/server-only.ts`
 | `tests/unit/ai-service.test.ts` | Guardrail short-circuiting, conversation limits, unavailable fallback, localization, PII redaction including truncated phone prefixes in history and current message |
 | `tests/unit/ai-verify.test.ts` | Output verification rejects empty/oversized/unsafe claims (including mixed refusal+diagnosis claims) and accepts normal guidance |
 | `tests/unit/appointment-expiry.test.ts` | Pending expiry mapping, 48h TTL clamp, stale-hold sweeps, cron authorization |
-| `tests/unit/auth.test.ts` | Demo login, registration, duplicate email, guest session |
+| `tests/unit/auth.test.ts` | Static login, registration, duplicate email, guest session |
 | `tests/unit/availability-draft.test.ts` | Weekly draft build/validation, payload mapping, diffing, server field errors |
 | `tests/unit/availability-editor.test.tsx` | Availability editor prefill, dirty gating, time-range validation, confirmation flow |
 | `tests/unit/booking.test.ts` | Conflict rejection, exact slot membership, idempotent replay, cutoff, idempotent cancellation |

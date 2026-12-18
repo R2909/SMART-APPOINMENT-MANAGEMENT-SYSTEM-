@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarClock, Languages, MapPin, Star } from "lucide-react";
+import { CalendarClock, Languages, MapPin } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,18 +50,12 @@ export async function DoctorCard({
         </div>
       </div>
       <CardContent className="space-y-3 pt-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold">{localized.name}</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {localized.title}
-              {localizedDepartment ? ` · ${localizedDepartment}` : ""}
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-1 text-xs font-semibold text-warning">
-            <Star className="size-3 fill-current" aria-hidden="true" />
-            {(4.6 + (doctor.yearsExperience % 3) / 10).toFixed(1)}
-          </span>
+        <div>
+          <h3 className="text-base font-bold">{localized.name}</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {localized.title}
+            {localizedDepartment ? ` · ${localizedDepartment}` : ""}
+          </p>
         </div>
         <p className="line-clamp-2 min-h-10 text-xs leading-6 text-muted-foreground">
           {localized.bio}

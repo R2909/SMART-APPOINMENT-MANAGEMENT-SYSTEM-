@@ -13,7 +13,10 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return { title: t("مساحة الطبيب") };
+  return {
+    title: t("مساحة الطبيب"),
+    robots: { index: false, follow: false },
+  };
 }
 
 /**

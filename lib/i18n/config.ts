@@ -1,7 +1,8 @@
 export const LOCALES = ["ar", "en", "tr"] as const;
 export type Locale = (typeof LOCALES)[number];
 
-export const DEFAULT_LOCALE: Locale = "en";
+/** Arabic RTL is the default when no explicit supported locale is present. */
+export const DEFAULT_LOCALE: Locale = "ar";
 export const LOCALE_COOKIE = "sa_locale";
 
 export function isLocale(value: unknown): value is Locale {
@@ -16,7 +17,7 @@ export function normalizeLocale(value: string | null | undefined): Locale {
 
 /**
  * Picks the first supported language from an Accept-Language header.
- * Any unsupported system language falls back to English.
+ * Any unsupported or missing system language falls back to Arabic (RTL).
  */
 export function localeFromAcceptLanguage(
   header: string | null | undefined,

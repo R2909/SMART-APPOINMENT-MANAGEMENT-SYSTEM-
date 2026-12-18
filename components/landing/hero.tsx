@@ -5,7 +5,6 @@ import {
   CalendarCheck2,
   ShieldCheck,
   Sparkles,
-  Star,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -123,10 +122,11 @@ export async function Hero({
                     </p>
                   </div>
                 </div>
-                <div className="mt-3 flex items-center gap-1 text-xs text-warning">
-                  <Star className="size-3.5 fill-current" />
-                  4.9 · {t("خبرة {n} سنوات", { n: 9 })}
-                </div>
+                {doctor ? (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {t("خبرة {n} سنوات", { n: doctor.yearsExperience })}
+                  </p>
+                ) : null}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {["09:00", "11:30", "16:30"].map((time, index) => (

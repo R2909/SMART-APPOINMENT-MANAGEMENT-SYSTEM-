@@ -52,7 +52,10 @@ export async function generateMetadata({
   params: Params;
 }): Promise<Metadata> {
   const { t } = await getI18n();
-  return { title: t("تفاصيل الموعد") };
+  return {
+    title: t("تفاصيل الموعد"),
+    robots: { index: false, follow: false },
+  };
 }
 
 export default async function AppointmentDetailPage({

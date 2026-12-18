@@ -13,13 +13,21 @@ import {
   localizeLanguage,
 } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
+import { buildPageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("الأطباء") };
+  const { locale, t } = await getI18n();
+  return buildPageMetadata({
+    title: t("الأطباء"),
+    description: t(
+      "يمكنك التصفية حسب القسم أو نوع الجلسة أو اللغة أو تفضيل الجنس. جميع الأطباء مرخصون ومتاحون للحجز.",
+    ),
+    path: "/doctors",
+    locale,
+  });
 }
 
 type SearchParams = Promise<{
