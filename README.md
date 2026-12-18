@@ -204,4 +204,5 @@ Do not commit production keys, personal data, exported requirement documents, or
 - Email and SMS delivery are simulated.
 - Gemini is the only AI provider; without `GEMINI_API_KEY`, the assistant returns a deterministic unavailable reply that points to `/book` and `/appointments`. Without `AUTH_SECRET`, the signed question-budget cookie is not trusted and limits fall back to conversation history only.
 - pgTAP database tests run via the pure-Node `pg` runner (`npm run test:db`) against Supabase Cloud, preferring `DIRECT_URL` and falling back to `DATABASE_URL`, after migrations are applied; no Docker or local Supabase stack is used, and CI does not run them automatically.
+- Pending-hold expiry cron runs daily at 00:00 UTC (`vercel.json`, Hobby-compatible); stale pending holds may persist up to ~24h until a sub-daily schedule is enabled. `CRON_SECRET` must be set in Vercel and `.env.local` to activate it.
 - CI runs `npm run typecheck`, `npm run test:run`, and `npm run build` via `.github/workflows/ci.yml` on push/PR to `master`; running `npm run verify` locally before pushing is still recommended.
