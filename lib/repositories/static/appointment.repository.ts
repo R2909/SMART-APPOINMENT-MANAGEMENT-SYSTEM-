@@ -1,6 +1,12 @@
 import "server-only";
 
 import { AppError } from "@/lib/domain/errors";
+import {
+  holdsSlot,
+  isPendingHoldStale,
+  mintPendingExpiry,
+  normalizeSweepLimit,
+} from "@/lib/domain/appointment-expiry";
 import type { Appointment } from "@/lib/domain/types";
 import { getStore, withStoreLock } from "@/lib/store";
 import { overlaps } from "@/lib/time";
@@ -16,6 +22,12 @@ import type {
  * `createIfSlotFree` is the only booking write. It serializes per doctor and
  * performs the idempotency replay, overlap check, and insert synchronously
  * inside the critical section (no `await` between check and mutation).
+ *
+ * Expiry parity with migration 0010: a new `pending` booking with a future start
+ * gets a hold deadline (`mintPendingExpiry`), a stale hold stops occupying its
+ * slot (`holdsSlot` == `private.blocks_slot`), and `expireStalePending` cancels
+ * stale rows the way the cron sweep does. Seed rows without `expiresAt` keep
+ * their pre-existing (blocking) behaviour.
  */
 export function createStaticAppointmentRepository(): AppointmentRepository {
   return {
@@ -40,11 +52,51 @@ export function createStaticAppointmentRepository(): AppointmentRepository {
     },
 
     async listActiveByDoctor(doctorId): Promise<Appointment[]> {
+      const now = new Date();
       return getStore().appointments.filter(
         (appointment) =>
-          appointment.doctorId === doctorId &&
-          appointment.status !== "cancelled",
+          appointment.doctorId === doctorId && holdsSlot(appointment, now),
       );
+    },
+
+    async expireStalePending(limit): Promise<number> {
+      const max = normalizeSweepLimit(limit);
+
+      return withStoreLock("appointment-expiry", () => {
+        const store = getStore();
+        const now = new Date();
+        const nowIso = now.toISOString();
+
+        const candidates = store.appointments
+          .filter((appointment) => isPendingHoldStale(appointment, now))
+          .sort(
+            (left, right) =>
+              Date.parse(left.expiresAt ?? "") -
+              Date.parse(right.expiresAt ?? ""),
+          )
+          .slice(0, max);
+
+        for (const candidate of candidates) {
+          const index = store.appointments.findIndex(
+            (item) => item.id === candidate.id,
+          );
+          if (index === -1) continue;
+          const swept: Appointment = {
+            ...store.appointments[index],
+            status: "cancelled",
+            cancellationReason:
+              store.appointments[index].cancellationReason ?? "EXPIRED",
+            expiredAt: nowIso,
+            version: store.appointments[index].version + 1,
+            updatedAt: nowIso,
+          };
+          // 0010's trigger clears the deadline on any non-pending status.
+          delete swept.expiresAt;
+          store.appointments[index] = swept;
+        }
+
+        return candidates.length;
+      });
     },
 
     async createIfSlotFree(
@@ -76,10 +128,11 @@ export function createStaticAppointmentRepository(): AppointmentRepository {
         }
 
         // 2. Overlap check + insert happen with no await in between.
+        const now = new Date();
         const conflict = store.appointments.some(
           (item) =>
             item.doctorId === appointment.doctorId &&
-            item.status !== "cancelled" &&
+            holdsSlot(item, now) &&
             overlaps(
               appointment.startAt,
               appointment.endAt,
@@ -91,17 +144,25 @@ export function createStaticAppointmentRepository(): AppointmentRepository {
           return { type: "conflict", code: "SLOT_TAKEN" };
         }
 
-        store.appointments.unshift(appointment);
+        // Mirror the DB trigger: a pending hold gets a deadline clamped to its
+        // start. Past-start fixtures keep no deadline (see mintPendingExpiry).
+        const stored: Appointment = { ...appointment };
+        if (stored.status === "pending" && !stored.expiresAt) {
+          const deadline = mintPendingExpiry(stored.startAt, now);
+          if (deadline) stored.expiresAt = deadline;
+        }
+
+        store.appointments.unshift(stored);
 
         if (idempotency) {
           store.idempotency[`${idempotency.actorId}:${idempotency.key}`] = {
             fingerprint: idempotency.fingerprint,
-            appointmentId: appointment.id,
-            createdAt: appointment.createdAt,
+            appointmentId: stored.id,
+            createdAt: stored.createdAt,
           };
         }
 
-        return { type: "created", appointment };
+        return { type: "created", appointment: stored };
       });
     },
 
@@ -125,11 +186,12 @@ export function createStaticAppointmentRepository(): AppointmentRepository {
         // Guard a reschedule race: the new range must still be free. Status
         // transitions that keep the same range skip this check.
         if (isActive && timeChanged) {
+          const now = new Date();
           const conflict = store.appointments.some(
             (item) =>
               item.id !== appointment.id &&
               item.doctorId === appointment.doctorId &&
-              item.status !== "cancelled" &&
+              holdsSlot(item, now) &&
               overlaps(
                 appointment.startAt,
                 appointment.endAt,
@@ -142,8 +204,18 @@ export function createStaticAppointmentRepository(): AppointmentRepository {
           }
         }
 
-        store.appointments[index] = appointment;
-        return appointment;
+        // Mirror 0010's deadline maintenance: entry into pending mints a fresh
+        // hold (a reschedule clears and re-mints it); any other status clears it.
+        const next: Appointment = { ...appointment };
+        if (next.status !== "pending") {
+          delete next.expiresAt;
+        } else if (timeChanged || !next.expiresAt) {
+          const deadline = mintPendingExpiry(next.startAt, new Date());
+          if (deadline) next.expiresAt = deadline;
+        }
+
+        store.appointments[index] = next;
+        return next;
       });
     },
   };

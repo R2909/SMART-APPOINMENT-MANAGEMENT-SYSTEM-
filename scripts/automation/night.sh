@@ -9,10 +9,44 @@ GIT=/usr/bin/git
 JQ="${JQ_BIN:-$(command -v jq || echo /opt/anaconda3/bin/jq)}"
 NODE="${NODE_BIN:-$(command -v node || echo /usr/local/bin/node)}"
 export TZ="Asia/Riyadh"
+export GIT_TERMINAL_PROMPT=0
 
 # BSD (macOS) and GNU (CI/Linux) compatible helpers.
 portable_yesterday() {
   date -v-1d +%F 2>/dev/null || date -d 'yesterday' +%F
+}
+
+run_with_timeout() { # seconds command...
+  local secs="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$secs" "$@"
+  elif command -v perl >/dev/null 2>&1; then
+    perl -e 'alarm shift @ARGV; exec @ARGV or exit 127' "$secs" "$@"
+  else
+    "$@"
+  fi
+}
+
+fetch_origin() { # bounded, retried fetch; output goes to the prep log
+  local attempts="${FETCH_ATTEMPTS:-3}" timeout_s="${FETCH_TIMEOUT:-45}"
+  local attempt=1 delay=2
+  while [ "$attempt" -le "$attempts" ]; do
+    if run_with_timeout "$timeout_s" \
+        "$GIT" -C "$WT" fetch origin --prune >>"$LOGS/prep-$DATE.log" 2>&1; then
+      [ "$attempt" -gt 1 ] && echo "prep: fetch succeeded on attempt $attempt/$attempts"
+      return 0
+    fi
+    echo "prep: fetch attempt $attempt/$attempts failed or timed out (${timeout_s}s)"
+    if [ "$attempt" -lt "$attempts" ]; then
+      echo "prep: retrying fetch in ${delay}s"
+      sleep "$delay"
+      delay=$((delay * 2))
+    fi
+    attempt=$((attempt + 1))
+  done
+  return 1
 }
 
 file_mtime() {
@@ -221,9 +255,17 @@ cmd_prep() {
   fi
 
   echo "prep: fetching origin"
-  if ! "$GIT" fetch origin --prune >>"$LOGS/prep-$DATE.log" 2>&1; then
-    record prep blocked "git fetch failed"
-    exit 1
+  if ! fetch_origin; then
+    # A transient DNS/network outage must not wedge the whole night. Prefer the
+    # cached remote-tracking ref and flag prep partial so release re-syncs later.
+    if "$GIT" rev-parse --verify origin/master >/dev/null 2>&1; then
+      echo "prep: fetch failed after retries — continuing with cached origin/master"
+      note="${note}fetch failed (cached origin/master); "
+      status="partial"
+    else
+      record prep blocked "git fetch failed (no cached origin/master)"
+      exit 1
+    fi
   fi
 
   if "$GIT" rev-parse --verify origin/master >/dev/null 2>&1; then

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import { DoctorAppointmentActions } from "@/components/doctor/doctor-appointment-actions";
+import { DoctorBlockedState } from "@/components/doctor/doctor-blocked-state";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -36,15 +37,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DoctorDashboardPage() {
   const user = await requirePageRole(["doctor"]);
   const { locale, t } = await getI18n();
-  if (!user.doctorId) {
-    return (
-      <div className="container-page py-16">
-        <p className="text-sm text-destructive">
-          {t("هذا الحساب غير مرتبط بملف طبيب. تواصل مع الإدارة.")}
-        </p>
-      </div>
-    );
-  }
+  if (!user.doctorId) return <DoctorBlockedState />;
   const rawDoctor = await getDoctor(user.doctorId);
   const doctor = rawDoctor ? localizeDoctor(rawDoctor, locale) : undefined;
   const today = await getTodayDoctorAppointments(user.doctorId, locale);
@@ -58,7 +51,7 @@ export default async function DoctorDashboardPage() {
     .size;
 
   return (
-    <div className="container-page py-10">
+    <div>
       <PageHeader
         eyebrow={t("مساحة الطبيب")}
         title={t("مرحبًا، {name}", { name: doctor?.name ?? user.name })}

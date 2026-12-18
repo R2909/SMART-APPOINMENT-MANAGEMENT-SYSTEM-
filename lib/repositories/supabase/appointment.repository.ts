@@ -12,6 +12,7 @@ import type {
   CreateAppointmentOutcome,
   IdempotencyRepository,
 } from "@/lib/repositories/ports";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 interface SupabaseError {
@@ -111,14 +112,38 @@ export function createSupabaseAppointmentRepository(
 
     async listActiveByDoctor(doctorId): Promise<Appointment[]> {
       const supabase = await createClient();
+      // Mirror private.blocks_slot(status, expires_at): a stale pending hold no
+      // longer occupies its slot, so it must not appear in the active list.
+      // Confirmed/completed/no_show rows always have expires_at = null (0010
+      // trigger), hence the status branch.
+      const nowIso = new Date().toISOString();
       const { data, error } = await supabase
         .from("appointments")
         .select("*")
         .eq("doctor_id", doctorId)
         .neq("status", "cancelled")
+        .or(`status.neq.pending,expires_at.is.null,expires_at.gt."${nowIso}"`)
         .order("start_at", { ascending: true });
       if (error) mapRpcError(error);
       return ((data ?? []) as Row[]).map(toAppointment);
+    },
+
+    async expireStalePending(limit): Promise<number> {
+      // public.expire_stale_appointments is granted to service_role only
+      // (migration 0010), so this privileged write uses the admin client.
+      // Deliberately not part of a request session: the cron route calls it.
+      const supabase = createAdminClient();
+      const { data, error } = await supabase.rpc("expire_stale_appointments", {
+        p_limit: limit,
+      });
+      if (error) {
+        throw new AppError(
+          "UNAVAILABLE",
+          "تعذّر تنفيذ تنظيف الحجوزات المنتهية.",
+        );
+      }
+      const swept = typeof data === "number" ? data : Number(data ?? 0);
+      return Number.isFinite(swept) ? swept : 0;
     },
 
     async createIfSlotFree(

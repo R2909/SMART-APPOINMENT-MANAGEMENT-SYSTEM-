@@ -121,6 +121,8 @@ export function toAppointment(row: Row): Appointment {
     ...(row.idempotency_key
       ? { idempotencyKey: text(row.idempotency_key) }
       : {}),
+    ...(row.expires_at ? { expiresAt: iso(row.expires_at) } : {}),
+    ...(row.expired_at ? { expiredAt: iso(row.expired_at) } : {}),
     version: number(row.version, 1),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
