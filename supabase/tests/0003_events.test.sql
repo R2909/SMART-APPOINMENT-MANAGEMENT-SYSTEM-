@@ -177,6 +177,7 @@ select throws_ok(
     values (current_setting('test.booked_id')::uuid, 'appointment.created')
   $sql$,
   '42501',
+  null,
   'clients cannot insert audit events'
 );
 
@@ -187,6 +188,7 @@ select throws_ok(
      where appointment_id = current_setting('test.booked_id')::uuid
   $sql$,
   '42501',
+  null,
   'clients cannot update audit events'
 );
 
@@ -196,6 +198,7 @@ select throws_ok(
      where appointment_id = current_setting('test.booked_id')::uuid
   $sql$,
   '42501',
+  null,
   'clients cannot delete audit events'
 );
 
@@ -220,12 +223,14 @@ select throws_ok(
     from public.busy_ranges('d1', now() - interval '1 day', now() + interval '30 days')
   $sql$,
   '42703',
+  null,
   'busy_ranges has no patient column to leak'
 );
 
 select throws_ok(
   'select * from public.appointment_events',
   '42501',
+  null,
   'anon cannot read the audit trail'
 );
 

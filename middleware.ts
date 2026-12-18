@@ -1,6 +1,8 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { supabasePublicKey, supabaseUrl } from "@/lib/supabase/public-env";
+
 interface CookieToSet {
   name: string;
   value: string;
@@ -11,7 +13,8 @@ interface CookieToSet {
  * Refreshes the Supabase Auth session cookie on every request when the
  * application runs in Supabase mode. In static mode it is a no-op.
  *
- * The Supabase URL and anon key are public by design; RLS protects the data.
+ * The Supabase URL and publishable/anon key are public by design; RLS
+ * protects the data.
  */
 export async function middleware(request: NextRequest) {
   if (process.env.DATA_SOURCE !== "supabase") {
@@ -21,8 +24,8 @@ export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+    supabaseUrl,
+    supabasePublicKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),

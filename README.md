@@ -109,8 +109,8 @@ The supporting architectural patterns are **Layered Architecture / MVC** and **R
 - Supabase mode adds an exclusion constraint, transactional RPCs, and RLS.
 - In-person and online sessions; optional practitioner gender preference.
 - Primary clinic timezone `Asia/Riyadh` with a secondary `Europe/Istanbul` display.
-- AI assistant with guardrails: emergency escalation, diagnosis refusal, and PII redaction.
-- OpenAI and Gemini providers with a deterministic mock fallback.
+- AI assistant with guardrails: emergency escalation, diagnosis refusal, and PII redaction (including truncated phone prefixes in history and current message).
+- Gemini-only AI provider adapter with signed HMAC question-budget cookie (`AUTH_SECRET`), conversation limits, catalog-grounded prompts, output verification (rejects unsafe booking and mixed refusal+diagnosis claims), and a deterministic unavailable fallback when no key is configured. Guardrail safety replies do not consume the question budget.
 - Simulated email/SMS notifications and an admin outbox.
 - Unit, contract, integration, and pgTAP test suites.
 
@@ -128,13 +128,27 @@ npm run test:run         # Vitest single run
 npm run test:coverage    # Coverage with critical-path gates
 npm run verify           # typecheck + tests + build
 npm run env:check        # Validate environment keys
-npm run db:start         # Start local Supabase
-npm run db:stop          # Stop local Supabase
-npm run db:push          # Apply migrations
-npm run db:reset         # Rebuild local database
-npm run db:seed          # Seed Supabase
-npm run test:db          # pgTAP database tests
+npm run db:link          # Link the cloud project (pinned npx supabase@3.7.0; uses SUPABASE_PROJECT_ID)
+npm run db:push          # Push migrations to the linked cloud project (pinned supabase@3.7.0, --remote --yes)
+npm run db:seed          # Seed Supabase Cloud
+npm run test:db          # pgTAP tests via pure-Node pg runner against Supabase Cloud (DIRECT_URL preferred)
 ```
+
+Supabase workflows are **cloud-only**. `db:link` and `db:push` use pinned
+`npx --yes supabase@3.7.0` against a hosted project (`npx --yes supabase@3.7.0 login` once, then
+`npm run db:link`). `test:db` is not the Supabase CLI container runner: it runs
+`scripts/run-db-tests.mjs` with node-postgres (`pg`), preferring `DIRECT_URL` (direct 5432
+session connection) and falling back to `DATABASE_URL`, warning if the chosen URL looks like a
+pooler (port 6543 or pooler host). Before connecting it validates each SQL test file (`BEGIN`
+and trailing `ROLLBACK;`, rejecting `COMMIT`/`ROLLBACK TO` outside comments); TAP output
+requires a `1..N` plan, matching `ok` count, zero failures, and non-empty TAP lines; timeouts
+default to statement 60s / lock 15s / query 90s (env-overridable). It requires migrations to be
+applied and the pgTAP extension (migration `0001` installs it or the runner auto-creates it).
+No Docker or local Supabase stack is required. Both connection strings are currently empty, so
+`npm run test:db` (Node runner) has not been used against cloud yet; the same database was verified
+on 2026-12-18 via Supabase MCP: migrations `0001`–`0011` applied, pgTAP `0001`–`0005` (71 assertions)
+passed, and `0006` (6 cases) passed an equivalent transactional probe. CI does not run the database
+suite automatically.
 
 ---
 
@@ -145,17 +159,17 @@ npm run test:db          # pgTAP database tests
 | `DATA_SOURCE` | server | `static` or `supabase` |
 | `AUTH_SECRET` | server | Static session signing secret; required in production static mode |
 | `NEXT_PUBLIC_APP_URL` | public | Canonical application URL |
-| `NEXT_PUBLIC_SUPABASE_URL` | public | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Public key; protected by RLS |
-| `SUPABASE_SERVICE_ROLE_KEY` | server only | Bypasses RLS; required in Supabase mode |
-| `SUPABASE_PROJECT_ID` | CLI | Supabase project reference |
-| `DATABASE_URL` / `DIRECT_URL` | CLI | PostgreSQL connection strings |
+| `NEXT_PUBLIC_SUPABASE_URL` | public | Supabase Cloud project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public | Canonical public key; protected by RLS |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Legacy alias for the publishable key (accepted when the publishable key is unset) |
+| `SUPABASE_SERVICE_ROLE_KEY` | server only | Bypasses RLS; required in Supabase mode; never expose to the browser |
+| `SUPABASE_PROJECT_ID` | CLI | Supabase project reference used by `db:link` |
+| `DATABASE_URL` / `DIRECT_URL` | server/CLI | PostgreSQL connection strings used by the `test:db` pgTAP runner (`DIRECT_URL` preferred, `DATABASE_URL` fallback) |
 | `CLINIC_TIMEZONE` | server | Default `Asia/Riyadh` |
 | `SECONDARY_TIMEZONE` | server | Default `Europe/Istanbul` |
 | `CANCELLATION_CUTOFF_HOURS` | server | Default `24` |
 | `LEAD_TIME_HOURS` | server | Default `2` |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | server | Optional AI provider |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | Optional AI provider |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | Optional Gemini AI provider |
 
 ---
 
@@ -172,11 +186,13 @@ npm run test:db          # pgTAP database tests
 This repository is public and contains **application code, tests, configuration templates, and public documentation only**. The following remain local and are ignored:
 
 - `.env`, `.env.*`
-- `.agents/`, `.opencode/`, `.codegraph/`, `.github/`, `openspec/`, `opencode.json`
+- `.agents/`, `.opencode/`, `.codegraph/`, `openspec/`, `opencode.json`
 - `info/` (source requirements)
 - `docs/` (internal documentation)
 - `PIPELINE.md`
 - `.supabase/`, `supabase/.temp/`, `supabase/.branches/`
+
+`.github/workflows/ci.yml` is tracked and runs typecheck, tests, and build on push and pull requests to `master`; its deploy job is gated by `vars.VERCEL_ENABLED == 'true'`.
 
 Do not commit production keys, personal data, exported requirement documents, or internal planning notes.
 
@@ -186,6 +202,7 @@ Do not commit production keys, personal data, exported requirement documents, or
 
 - Static mode loses data on restart and is not shared across serverless instances.
 - Email and SMS delivery are simulated.
-- Without AI provider keys, the assistant uses deterministic mock responses.
-- pgTAP database tests require a local Supabase instance.
-- `.github/` is intentionally excluded from the public repository; use `npm run verify` locally or Vercel Git integration.
+- Gemini is the only AI provider; without `GEMINI_API_KEY`, the assistant returns a deterministic unavailable reply that points to `/book` and `/appointments`. Without `AUTH_SECRET`, the signed question-budget cookie is not trusted and limits fall back to conversation history only.
+- pgTAP database tests run via the pure-Node `pg` runner (`npm run test:db`) against Supabase Cloud, preferring `DIRECT_URL` and falling back to `DATABASE_URL`, after migrations are applied; no Docker or local Supabase stack is used, and CI does not run them automatically.
+- Pending-hold expiry cron runs daily at 00:00 UTC (`vercel.json`, Hobby-compatible); stale pending holds may persist up to ~24h until a sub-daily schedule is enabled. `CRON_SECRET` must be set in Vercel and `.env.local` to activate it.
+- CI runs `npm run typecheck`, `npm run test:run`, and `npm run build` via `.github/workflows/ci.yml` on push/PR to `master`; running `npm run verify` locally before pushing is still recommended.

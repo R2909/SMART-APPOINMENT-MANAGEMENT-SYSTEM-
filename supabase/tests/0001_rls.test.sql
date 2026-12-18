@@ -96,6 +96,7 @@ select throws_ok(
      where id = '11111111-1111-1111-1111-111111111111'
   $sql$,
   '42501',
+  null,
   'patient cannot escalate profiles.role'
 );
 
@@ -123,6 +124,7 @@ select throws_ok(
     )
   $sql$,
   '42501',
+  null,
   'client cannot insert appointments directly'
 );
 
@@ -133,6 +135,7 @@ select throws_ok(
      where id = 'aaaaaaaa-0000-0000-0000-000000000001'
   $sql$,
   '42501',
+  null,
   'client cannot update appointments directly'
 );
 
@@ -142,6 +145,7 @@ select throws_ok(
      where id = 'aaaaaaaa-0000-0000-0000-000000000001'
   $sql$,
   '42501',
+  null,
   'client cannot delete appointments directly'
 );
 
@@ -192,6 +196,7 @@ select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select throws_ok(
   'select * from public.appointments',
   '42501',
+  null,
   'anon cannot read appointments'
 );
 
@@ -204,6 +209,7 @@ select is(
 select throws_ok(
   'select profile_id from public.doctors limit 1',
   '42501',
+  null,
   'anon cannot read doctors.profile_id'
 );
 

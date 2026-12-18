@@ -3,7 +3,8 @@
  * scripts/check-env.mjs
  *
  * Validates the environment for the selected data source and prints a safe
- * summary. It only ever prints KEY NAMES and SET/MISSING — never values.
+ * summary. It only ever prints KEY NAMES and SET/MISSING — never secret
+ * values. Non-secret model names may be shown for AI provider status.
  *
  * Usage:
  *   node scripts/check-env.mjs
@@ -70,18 +71,65 @@ function isPostgresUrl(value) {
   return /^postgres(ql)?:\/\//.test(value);
 }
 
+const PUBLIC_KEY_VAR = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY";
+const LEGACY_PUBLIC_KEY_VAR = "NEXT_PUBLIC_SUPABASE_ANON_KEY";
+
 const REQUIRED_SUPABASE = [
   "NEXT_PUBLIC_SUPABASE_URL",
-  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  PUBLIC_KEY_VAR,
   "SUPABASE_SERVICE_ROLE_KEY",
 ];
 
 const OPTIONAL_SUPABASE = [
+  LEGACY_PUBLIC_KEY_VAR,
   "SUPABASE_PROJECT_ID",
   "DATABASE_URL",
   "DIRECT_URL",
   "NEXT_PUBLIC_APP_URL",
 ];
+
+const AI_PROVIDER = {
+  name: "Gemini",
+  keyVar: "GEMINI_API_KEY",
+  modelVar: "GEMINI_MODEL",
+};
+
+function printAiProvider() {
+  console.log(
+    "AI provider (optional; Gemini-only — when unset the assistant replies with a booking/appointments fallback)"
+  );
+
+  const keySet = Boolean(process.env[AI_PROVIDER.keyVar]?.trim());
+  const rawModel = process.env[AI_PROVIDER.modelVar];
+  const model = typeof rawModel === "string" ? rawModel.trim() : "";
+  const modelValid = model.length > 0;
+
+  let modelStatus;
+  if (modelValid) {
+    modelStatus = `${model} (valid)`;
+  } else if (rawModel === undefined) {
+    modelStatus = "MISSING";
+  } else {
+    modelStatus = "INVALID (empty or whitespace)";
+  }
+
+  console.log(`  ${AI_PROVIDER.keyVar.padEnd(16)}  ${keySet ? "SET" : "MISSING"}`);
+  console.log(`  ${AI_PROVIDER.modelVar.padEnd(16)}  ${modelStatus}`);
+
+  if (keySet && !modelValid) {
+    console.log(
+      `  WARNING: ${AI_PROVIDER.name}: ${AI_PROVIDER.keyVar} is set but ${AI_PROVIDER.modelVar} is missing or invalid — provider not ready.`
+    );
+  }
+
+  if (keySet && modelValid) {
+    console.log(`  Summary: ${AI_PROVIDER.name} is ready.`);
+  } else {
+    console.log(
+      `  Summary: ${AI_PROVIDER.name} is not configured — the assistant returns a booking/appointments fallback.`
+    );
+  }
+}
 
 function printSummary(rows) {
   const width = Math.max(...rows.map((row) => row.name.length), 10);
@@ -108,42 +156,66 @@ async function main() {
   console.log(`  data source: ${source}`);
   console.log("");
 
+  printAiProvider();
+  console.log("");
+
   if (source === "static") {
     console.log("DATA_SOURCE=static — Supabase is not required.");
     console.log("Set DATA_SOURCE=supabase to validate the Supabase keys.");
     return;
   }
 
-  const rows = [];
-  for (const name of REQUIRED_SUPABASE) {
-    rows.push({ name, ok: Boolean(process.env[name]), note: "" });
+  const read = (name) => (process.env[name] ?? "").trim();
+  const url = read("NEXT_PUBLIC_SUPABASE_URL");
+  const publishableKey = read(PUBLIC_KEY_VAR);
+  const legacyAnonKey = read(LEGACY_PUBLIC_KEY_VAR);
+  const publicKey = publishableKey || legacyAnonKey;
+  const service = read("SUPABASE_SERVICE_ROLE_KEY");
+
+  const rows = REQUIRED_SUPABASE.map((name) => ({
+    name,
+    ok: false,
+    note: "",
+  }));
+  const setRow = (name, ok, note = "") => {
+    const index = rows.findIndex((row) => row.name === name);
+    if (index >= 0) rows[index] = { name, ok, note };
+  };
+
+  setRow("NEXT_PUBLIC_SUPABASE_URL", Boolean(url));
+  setRow(
+    PUBLIC_KEY_VAR,
+    Boolean(publicKey),
+    publishableKey
+      ? legacyAnonKey && legacyAnonKey !== publishableKey
+        ? "legacy alias is also set"
+        : ""
+      : legacyAnonKey
+        ? `using legacy ${LEGACY_PUBLIC_KEY_VAR}`
+        : "",
+  );
+  setRow("SUPABASE_SERVICE_ROLE_KEY", Boolean(service));
+
+  if (url && !isHttpUrl(url)) {
+    setRow("NEXT_PUBLIC_SUPABASE_URL", false, "must be an http(s) URL");
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (url) {
-    const urlIndex = rows.findIndex((row) => row.name === "NEXT_PUBLIC_SUPABASE_URL");
-    if (!isHttpUrl(url)) {
-      rows[urlIndex] = { ...rows[urlIndex], ok: false, note: "must be an http(s) URL" };
-    }
+  if (publicKey && publicKey.length < 20) {
+    setRow(PUBLIC_KEY_VAR, false, "looks too short");
   }
 
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (anon && anon.length < 20) {
-    const index = rows.findIndex((row) => row.name === "NEXT_PUBLIC_SUPABASE_ANON_KEY");
-    rows[index] = { ...rows[index], ok: false, note: "looks too short" };
-  }
-
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (service) {
-    const index = rows.findIndex((row) => row.name === "SUPABASE_SERVICE_ROLE_KEY");
     if (service.length < 20) {
-      rows[index] = { ...rows[index], ok: false, note: "looks too short" };
-    } else if (anon && service === anon) {
-      rows[index] = {
-        ...rows[index],
-        ok: false,
-        note: "must not equal the public anon key",
-      };
+      setRow("SUPABASE_SERVICE_ROLE_KEY", false, "looks too short");
+    } else if (
+      (publicKey && service === publicKey) ||
+      (legacyAnonKey && service === legacyAnonKey)
+    ) {
+      setRow(
+        "SUPABASE_SERVICE_ROLE_KEY",
+        false,
+        "must not equal the public key",
+      );
     }
   }
 
@@ -153,15 +225,22 @@ async function main() {
   const optionalRows = OPTIONAL_SUPABASE.map((name) => ({
     name,
     ok: Boolean(process.env[name]),
-    note: "optional",
+    note: name === LEGACY_PUBLIC_KEY_VAR ? "optional legacy alias" : "optional",
   }));
   console.log("");
   console.log("Optional:");
   printSummary(optionalRows);
 
   const warnings = [];
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.startsWith("NEXT_PUBLIC_")) {
-    warnings.push("SUPABASE_SERVICE_ROLE_KEY must never use a NEXT_PUBLIC_ variable.");
+  if (legacyAnonKey && !publishableKey) {
+    warnings.push(
+      `${PUBLIC_KEY_VAR} is not set; using legacy ${LEGACY_PUBLIC_KEY_VAR}.`
+    );
+  }
+  if (publishableKey && legacyAnonKey && publishableKey !== legacyAnonKey) {
+    warnings.push(
+      `Both ${PUBLIC_KEY_VAR} and legacy ${LEGACY_PUBLIC_KEY_VAR} are set; ${PUBLIC_KEY_VAR} takes precedence.`
+    );
   }
   if (process.env.DATABASE_URL && !isPostgresUrl(process.env.DATABASE_URL)) {
     warnings.push("DATABASE_URL must start with postgres:// or postgresql://.");

@@ -358,9 +358,16 @@ async function main() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (serviceKey === process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (
+    (anonKey && serviceKey === anonKey) ||
+    (publishableKey && serviceKey === publishableKey)
+  ) {
     throw new Error(
-      "SUPABASE_SERVICE_ROLE_KEY equals NEXT_PUBLIC_SUPABASE_ANON_KEY; refusing to seed with the public key.",
+      "SUPABASE_SERVICE_ROLE_KEY must differ from the public Supabase keys " +
+        "(NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or legacy NEXT_PUBLIC_SUPABASE_ANON_KEY); " +
+        "refusing to seed with a public key.",
     );
   }
 

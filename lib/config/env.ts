@@ -54,15 +54,26 @@ const envSchema = z.object({
     .min(1)
     .default("http://localhost:3000"),
   NEXT_PUBLIC_SUPABASE_URL: optionalString,
+  /**
+   * Canonical public browser key (Supabase's newer "publishable" key). Safe
+   * to expose; Row Level Security protects the data.
+   */
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: optionalString,
+  /**
+   * Legacy public browser key ("anon" key), kept as a compatibility alias for
+   * existing deployments. `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` takes
+   * precedence when both are set.
+   */
   NEXT_PUBLIC_SUPABASE_ANON_KEY: optionalString,
   SUPABASE_SERVICE_ROLE_KEY: optionalString,
   SUPABASE_PROJECT_ID: optionalString,
   DATABASE_URL: optionalString,
   DIRECT_URL: optionalString,
-  OPENAI_API_KEY: optionalString,
-  OPENAI_MODEL: z.string().trim().min(1).default("gpt-4o-mini"),
   GEMINI_API_KEY: optionalString,
-  GEMINI_MODEL: z.string().trim().min(1).default("gemini-2.0-flash"),
+  GEMINI_MODEL: z.preprocess(
+    emptyToUndefined,
+    z.string().trim().min(1).default("gemini-2.0-flash"),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -80,13 +91,23 @@ function parseEnv(): Env {
 
 const parsed = parseEnv();
 
+/**
+ * Resolved public Supabase key: publishable key first, legacy anon key as the
+ * compatibility fallback.
+ */
+export const supabasePublicKey =
+  parsed.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+  parsed.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
 if (
   parsed.DATA_SOURCE === "supabase" &&
-  (!parsed.NEXT_PUBLIC_SUPABASE_URL || !parsed.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+  (!parsed.NEXT_PUBLIC_SUPABASE_URL || !supabasePublicKey)
 ) {
   throw new Error(
-    "DATA_SOURCE=supabase requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. " +
-      "Set both variables or switch DATA_SOURCE=static.",
+    "DATA_SOURCE=supabase requires NEXT_PUBLIC_SUPABASE_URL and " +
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (legacy alias: " +
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY). Set both variables or switch " +
+      "DATA_SOURCE=static.",
   );
 }
 
@@ -121,7 +142,8 @@ if (
       "DATA_SOURCE=static is refused in production: the demo store is " +
         "process-local, so appointments are lost on every cold start and any " +
         "request served by another instance. Set DATA_SOURCE=supabase with " +
-        "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and " +
+        "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY " +
+        "(legacy alias: NEXT_PUBLIC_SUPABASE_ANON_KEY) and " +
         "SUPABASE_SERVICE_ROLE_KEY. For an intentional throwaway demo " +
         "deployment only, set ALLOW_STATIC_DEMO=true — data written there is " +
         "not durable.",

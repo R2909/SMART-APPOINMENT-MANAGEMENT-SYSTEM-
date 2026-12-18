@@ -225,6 +225,7 @@ select throws_ok(
     )
   $sql$,
   '23P01',
+  null,
   'an overlapping insert is rejected by the exclusion constraint'
 );
 
