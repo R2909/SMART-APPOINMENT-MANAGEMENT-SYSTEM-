@@ -75,7 +75,7 @@ describe("scripts/check-env.mjs", () => {
         `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUB_SENTINEL}`,
         `SUPABASE_SERVICE_ROLE_KEY=${SERVICE_SENTINEL}`,
         `GEMINI_API_KEY=${GEMINI_SENTINEL}`,
-        "GEMINI_MODEL=gemini-2.0-flash",
+        "GEMINI_MODEL=gemini-3.1-flash-lite",
       ]),
     ]);
 

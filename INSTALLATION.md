@@ -49,7 +49,7 @@ Static mode is the default and requires no database.
 git clone <repository-url>
 cd SMART-APPOINMENT-MANAGEMENT-SYSTEM-
 npm ci
-cp .env.example .env.local
+touch .env.local
 ```
 
 Generate a session secret and place it in `.env.local`:
@@ -104,7 +104,7 @@ Static mode uses local in-memory sample data for local demos and tests. No accou
 | `SUPABASE_PROJECT_ID` | CLI | Supabase mode | Project reference used by `db:link` |
 | `DATABASE_URL` / `DIRECT_URL` | server/CLI | Optional | PostgreSQL connection strings used by the `test:db` Node pgTAP runner (`DIRECT_URL` preferred, `DATABASE_URL` fallback) |
 | `CRON_SECRET` | server | Yes (Vercel) | Shared secret for `GET /api/cron/expire-pending`; Vercel Cron sends `Authorization: Bearer`. Unset returns `503 cron_not_configured` |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | No | Optional Gemini AI provider (only AI provider) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | No | Optional Gemini AI provider (only AI provider; default model `gemini-3.1-flash-lite`) |
 
 ### 4.1 Configuration Consistency
 
@@ -293,7 +293,7 @@ Expected result: the build succeeds and all tests pass in static mode without pr
 - `supabase/migrations/`, `supabase/tests/`, `supabase/config.toml`, `supabase/seed.sql`
 - `scripts/`
 - `package.json`, `package-lock.json`, `tsconfig.json`, `postcss.config.mjs`, `vitest.config.ts`, `components.json`, `middleware.ts`
-- `.env.example`, `.gitignore`, `README.md`
+- `.gitignore`, `README.md`
 - `.github/workflows/ci.yml`
 - `TESTING.md`, `INSTALLATION.md`, `DESIGN-PATTERNS.md`
 

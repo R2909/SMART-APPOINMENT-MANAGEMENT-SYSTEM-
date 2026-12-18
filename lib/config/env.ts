@@ -72,7 +72,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: optionalString,
   GEMINI_MODEL: z.preprocess(
     emptyToUndefined,
-    z.string().trim().min(1).default("gemini-2.0-flash"),
+    z.string().trim().min(1).default("gemini-3.1-flash-lite"),
   ),
 });
 
