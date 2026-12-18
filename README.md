@@ -207,7 +207,6 @@ npm run test:db          # pgTAP tests via pure-Node pg runner against Supabase 
 - [`INSTALLATION.md`](./INSTALLATION.md) — Installation and deployment guide.
 - [`TESTING.md`](./TESTING.md) — Testing report and requirement traceability.
 - [`DESIGN-PATTERNS.md`](./DESIGN-PATTERNS.md) — Software design and design pattern report.
-- Assignment homework reports: [`homework/ASSIGNMENT-1-EN.md`](./homework/ASSIGNMENT-1-EN.md), [`homework/ASSIGNMENT-1-TR.md`](./homework/ASSIGNMENT-1-TR.md), [`homework/ASSIGNMENT-2-EN.md`](./homework/ASSIGNMENT-2-EN.md), [`homework/ASSIGNMENT-2-TR.md`](./homework/ASSIGNMENT-2-TR.md).
 
 ---
 

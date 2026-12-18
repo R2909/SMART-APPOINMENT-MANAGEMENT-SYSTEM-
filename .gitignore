@@ -37,6 +37,7 @@ opencode.json
 # --- private inputs / requirements / internal planning -----------------------
 info/
 docs/
+homework/
 PIPELINE.md
 
 # --- logs / OS ---------------------------------------------------------------
