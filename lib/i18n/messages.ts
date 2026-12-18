@@ -478,6 +478,14 @@ export const messages: Record<string, Translation> = {
     en: "Reschedule request sent",
     tr: "Yeniden planlama talebi gönderildi",
   },
+  "اختر وقتًا جديدًا. سيبقى الموعد مؤكدًا بعد إعادة الجدولة.": {
+    en: "Choose a new time. The appointment stays confirmed after rescheduling.",
+    tr: "Yeni bir saat seçin. Randevu yeniden planlandıktan sonra onaylı kalır.",
+  },
+  "تمت إعادة جدولة الموعد": {
+    en: "Appointment rescheduled",
+    tr: "Randevu yeniden planlandı",
+  },
   "إعادة جدولة الموعد": {
     en: "Reschedule appointment",
     tr: "Randevuyu yeniden planla",
@@ -809,9 +817,9 @@ export const messages: Record<string, Translation> = {
     en: "Recovery support usually starts with an assessment, then a follow-up plan. We offer “Recovery Support”{doctor}. You can book directly, and privacy is protected.",
     tr: "İyileşme desteği genellikle bir değerlendirme ve ardından takip planıyla başlar. “İyileşme Desteği” hizmetimiz var{doctor}. Doğrudan randevu alabilirsiniz; gizlilik korunur.",
   },
-  "يمكنك إلغاء الموعد أو إعادة جدولته من صفحة «مواعيدي» حتى 24 ساعة قبل الموعد. بعد ذلك تواصل مع فريق الرعاية. إعادة الجدولة تعيد الطلب لحالة الانتظار حتى يوافق فريق الإدارة.": {
-    en: "You can cancel or reschedule from “My Appointments” up to 24 hours before the appointment. After that, contact the care team. Rescheduling returns the request to pending until admin approval.",
-    tr: "Randevunuzu “Randevularım” sayfasından randevudan 24 saat öncesine kadar iptal edebilir veya yeniden planlayabilirsiniz. Sonrasında bakım ekibiyle iletişime geçin. Yeniden planlama, talebi yönetim onayına kadar beklemeye alır.",
+  "يمكنك إلغاء الموعد أو إعادة جدولته من صفحة «مواعيدي» حتى 24 ساعة قبل الموعد. بعد ذلك تواصل مع فريق الرعاية. إعادة جدولة الموعد المؤكد تعيده إلى حالة الانتظار لدى المريض، بينما يبقى مؤكدًا إذا أعادت الإدارة أو الطبيب المعني جدولته.": {
+    en: "You can cancel or reschedule from “My Appointments” up to 24 hours before the appointment. After that, contact the care team. Rescheduling a confirmed appointment returns it to pending for patients, while an admin or the treating doctor keeps it confirmed.",
+    tr: "Randevunuzu “Randevularım” sayfasından randevudan 24 saat öncesine kadar iptal edebilir veya yeniden planlayabilirsiniz. Sonrasında bakım ekibiyle iletişime geçin. Onaylı bir randevuyu hasta yeniden planlarsa onay beklemeye döner; yönetim veya ilgili doktor yeniden planlarsa onaylı kalır.",
   },
   "خطوات الحجز: 1) اختر الخدمة، 2) اختر الطبيب والوقت، 3) أدخل بياناتك، 4) راجع وأكد. بعد الإرسال يبقى الموعد «بانتظار الموافقة» حتى يراجعه فريق الإدارة. الخدمات المتاحة: {services}.": {
     en: "Booking steps: 1) choose a service, 2) choose a doctor and time, 3) enter your details, 4) review and confirm. After submission the appointment stays “pending approval” until admin review. Available services: {services}.",
@@ -820,6 +828,22 @@ export const messages: Record<string, Translation> = {
   "أستطيع مساعدتك في اختيار الخدمة أو الطبيب أو شرح خطوات الحجز والإلغاء. أخبرني بما تشعر به أو ما تحتاجه، مثل: قلق، اكتئاب، دعم أسري، أو دعم للأطفال. تذكّر أن هذا إرشاد للحجز وليس تشخيصًا طبيًا.": {
     en: "I can help you choose a service or doctor and explain booking and cancellation steps. Tell me what you are feeling or need, such as anxiety, depression, family support, or child support. Remember, this is booking guidance, not a medical diagnosis.",
     tr: "Hizmet veya doktor seçmenize, randevu ve iptal adımlarını açıklamama yardımcı olabilirim. Ne hissettiğinizi veya neye ihtiyacınız olduğunu söyleyin: kaygı, depresyon, aile desteği veya çocuk desteği. Bunun tıbbi bir teşhis değil, randevu rehberliği olduğunu unutmayın.",
+  },
+  "بلغت الحد الأقصى لعدد الأسئلة في هذه المحادثة (6 أسئلة). يمكنك الحجز مباشرة من صفحة الحجز /book أو متابعة مواعيدك من صفحة مواعيدي /appointments.": {
+    en: "You have reached the maximum of 6 questions in this conversation. You can book directly from the booking page /book or follow your appointments on /appointments.",
+    tr: "Bu konuşmada en fazla 6 soru sınırına ulaştınız. Doğrudan /book randevu sayfasından randevu alabilir veya /appointments sayfasından randevularınızı takip edebilirsiniz.",
+  },
+  "المساعد غير متاح مؤقتًا. يمكنك الحجز مباشرة من صفحة الحجز /book أو متابعة مواعيدك من صفحة مواعيدي /appointments.": {
+    en: "The assistant is unavailable right now. You can book directly from the booking page /book or follow your appointments on /appointments.",
+    tr: "Asistan şu anda geçici olarak kullanılamıyor. Doğrudan /book randevu sayfasından randevu alabilir veya /appointments sayfasından randevularınızı takip edebilirsiniz.",
+  },
+  "6 أسئلة كحد أقصى لكل محادثة": {
+    en: "Up to 6 questions per conversation",
+    tr: "Konuşma başına en fazla 6 soru",
+  },
+  "توجيه مباشر للحجز والمواعيد": {
+    en: "Direct handoff to booking and appointments",
+    tr: "Doğrudan randevu ve randevularıma yönlendirme",
   },
 
   // Audit summaries

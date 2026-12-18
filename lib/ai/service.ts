@@ -1,19 +1,34 @@
 import "server-only";
 
-import { env } from "@/lib/config/env";
-import type { AIProvider, AIReply } from "@/lib/ai/provider";
+import { buildContext } from "@/lib/ai/context";
 import { guardrailReply, redact } from "@/lib/ai/guardrails";
-import { GeminiAdapter } from "@/lib/ai/adapters/gemini.adapter";
-import { MockAdapter } from "@/lib/ai/adapters/mock.adapter";
-import { OpenAIAdapter } from "@/lib/ai/adapters/openai.adapter";
-import type { Locale } from "@/lib/i18n/config";
 import {
-  localizeDepartmentName,
-  localizeDoctor,
-  localizeService,
-} from "@/lib/i18n/data";
+  evaluateConversationLimits,
+  MAX_HISTORY_MESSAGE_CHARS,
+  MAX_HISTORY_MESSAGES,
+  MAX_MESSAGE_CHARS,
+  type ChatMessage,
+} from "@/lib/ai/policy";
+import type { AIProvider, AIReply } from "@/lib/ai/provider";
+import { buildProviders } from "@/lib/ai/providers";
+import { verifyReply } from "@/lib/ai/verify";
+import type { Locale } from "@/lib/i18n/config";
 import { translate } from "@/lib/i18n/messages";
 import type { CatalogRepository } from "@/lib/repositories/ports";
+
+const EMPTY_QUESTION_KEY =
+  "اكتب سؤالك حول الخدمة أو الطبيب أو خطوات الحجز.";
+const LIMIT_REACHED_KEY =
+  "بلغت الحد الأقصى لعدد الأسئلة في هذه المحادثة (6 أسئلة). يمكنك الحجز مباشرة من صفحة الحجز /book أو متابعة مواعيدك من صفحة مواعيدي /appointments.";
+const UNAVAILABLE_KEY =
+  "المساعد غير متاح مؤقتًا. يمكنك الحجز مباشرة من صفحة الحجز /book أو متابعة مواعيدك من صفحة مواعيدي /appointments.";
+
+export interface AskAssistantOptions {
+  history?: ChatMessage[];
+  provider?: AIProvider | null;
+  /** Server-side prior question count (session cookie), max with history. */
+  priorQuestionCount?: number;
+}
 
 function languageName(locale: Locale): string {
   if (locale === "ar") return "Arabic";
@@ -21,66 +36,40 @@ function languageName(locale: Locale): string {
   return "English";
 }
 
-async function buildContext(
-  locale: Locale,
-  catalog: CatalogRepository,
-): Promise<string> {
-  const doctors = (await catalog.listDoctors())
-    .slice(0, 6)
-    .map((rawDoctor) => {
-      const doctor = localizeDoctor(rawDoctor, locale);
-      const department = localizeDepartmentName(
-        rawDoctor.departmentId,
-        locale,
-      );
-      const session = rawDoctor.sessionTypes.includes("online")
-        ? translate(locale, "حضوري/عن بعد")
-        : translate(locale, "حضوري");
-      return `- ${doctor.name} (${doctor.title}) — ${department} — ${session}`;
-    })
-    .join("\n");
-
-  const services = (await catalog.listServices())
-    .map((rawService) => {
-      const service = localizeService(rawService, locale);
-      return `- ${service.name} (${rawService.durationMin} ${translate(locale, "دقيقة")})`;
-    })
-    .join("\n");
-
-  return `${translate(locale, "الأطباء المتاحون:")}\n${doctors}\n\n${translate(locale, "الخدمات")}:\n${services}\n\n${translate(locale, "سياسة الإلغاء: حتى 24 ساعة قبل الموعد. الحجز يحتاج موافقة الإدارة.")}`;
-}
-
-function buildProviders(): AIProvider[] {
-  const providers: AIProvider[] = [];
-  if (env.OPENAI_API_KEY) {
-    providers.push(new OpenAIAdapter(env.OPENAI_API_KEY, env.OPENAI_MODEL));
-  }
-  if (env.GEMINI_API_KEY) {
-    providers.push(new GeminiAdapter(env.GEMINI_API_KEY, env.GEMINI_MODEL));
-  }
-  providers.push(new MockAdapter());
-  return providers;
+/**
+ * Clamps history count and message length, and redacts PII from every turn
+ * (user and assistant) before it can reach limits, prompts, or providers.
+ */
+function sanitizeHistory(history: ChatMessage[] | undefined): ChatMessage[] {
+  return (history ?? [])
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((message) => ({
+      role: message.role,
+      // Redact the full message first so PII at the length boundary is not
+      // cut into an unrecognised fragment, then enforce the hard cap.
+      content: redact(message.content).slice(0, MAX_HISTORY_MESSAGE_CHARS),
+    }));
 }
 
 /**
  * Domain-facing assistant service.
  *
- * Guardrails run before any provider. Providers are tried in order and the
- * deterministic mock is the final fallback, so the assistant never takes the
- * booking page down when an external provider is unavailable.
+ * Order: normalize/redact → guardrails → conversation limits → context →
+ * provider → output verification. Guardrails precede limits so an emergency
+ * is always answered with safety guidance, never a limit reply. No provider
+ * call happens for empty input, limit replies, or guardrail replies.
  */
 export async function askAssistant(
   question: string,
   locale: Locale,
   catalog: CatalogRepository,
+  options: AskAssistantOptions = {},
 ): Promise<AIReply> {
-  const cleaned = redact(question.trim()).slice(0, 1200);
+  // Slice before redaction so a placeholder is never cut mid-string.
+  const cleaned = redact(question.trim().slice(0, MAX_MESSAGE_CHARS));
   if (!cleaned) {
     return {
-      text: translate(
-        locale,
-        "اكتب سؤالك حول الخدمة أو الطبيب أو خطوات الحجز.",
-      ),
+      text: translate(locale, EMPTY_QUESTION_KEY),
       provider: "guardrail",
     };
   }
@@ -88,29 +77,43 @@ export async function askAssistant(
   const blocked = guardrailReply(cleaned, locale);
   if (blocked) return blocked;
 
-  const context = await buildContext(locale, catalog);
-  const language = languageName(locale);
-  const providers = buildProviders();
-
-  for (const provider of providers) {
-    try {
-      return await provider.chat({
-        question: cleaned,
-        context,
-        language,
-        locale,
-      });
-    } catch (error) {
-      console.error(`${provider.id} provider failed`, error);
-    }
+  const history = sanitizeHistory(options.history);
+  const limits = evaluateConversationLimits({
+    message: cleaned,
+    history,
+    priorQuestionCount: options.priorQuestionCount,
+  });
+  if (limits.limited) {
+    return {
+      text: translate(locale, LIMIT_REACHED_KEY),
+      provider: "limit",
+      handoff: "both",
+    };
   }
 
-  // The mock adapter is always last and never throws, so this is defensive.
-  return {
-    text: translate(
-      locale,
-      "المساعد غير متاح مؤقتًا. يمكنك تصفح الأطباء أو المتابعة إلى صفحة الحجز.",
-    ),
+  const fallbackReply: AIReply = {
+    text: translate(locale, UNAVAILABLE_KEY),
     provider: "unavailable",
+    handoff: "both",
   };
+
+  const provider =
+    options.provider === undefined ? buildProviders() : options.provider;
+  if (!provider) return fallbackReply;
+
+  const context = await buildContext(locale, catalog);
+  try {
+    const raw = await provider.chat({
+      question: cleaned,
+      context,
+      language: languageName(locale),
+      locale,
+      history,
+    });
+    const verified = verifyReply(raw.text, raw.provider, fallbackReply);
+    return limits.handoff ? { ...verified, handoff: "both" } : verified;
+  } catch (error) {
+    console.error(`${provider.id} provider failed`, error);
+    return fallbackReply;
+  }
 }

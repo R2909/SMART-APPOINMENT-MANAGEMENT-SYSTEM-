@@ -51,6 +51,18 @@ const RULES = [
   },
 ];
 
+// Issue #41: under a CPU-starved full verify run, userEvent's default
+// timer-based inter-event delay and Testing Library's 1s async-query default
+// delayed Radix dialog interactions past the 5s test timeout. `delay: null`
+// removes the artificial timers between events; the explicit async timeouts
+// only give slow CI more room and do not change what is asserted.
+const UI_TIMEOUT = 5_000;
+const DIALOG_TEST_TIMEOUT = 20_000;
+
+function setupUser() {
+  return userEvent.setup({ delay: null });
+}
+
 function renderEditor() {
   return render(
     <AvailabilityEditor
@@ -94,35 +106,45 @@ describe("AvailabilityEditor", () => {
     ).toBeDisabled();
   });
 
-  it("requires an explicit confirmation before calling the action", async () => {
-    const user = userEvent.setup();
-    updateAvailabilityAction.mockResolvedValue({
-      ok: true,
-      data: { doctorId: "d1", rules: RULES, exceptions: [] },
-    });
-    const { container } = renderEditor();
+  it(
+    "requires an explicit confirmation before calling the action",
+    async () => {
+      const user = setupUser();
+      updateAvailabilityAction.mockResolvedValue({
+        ok: true,
+        data: { doctorId: "d1", rules: RULES, exceptions: [] },
+      });
+      const { container } = renderEditor();
 
-    await user.click(screen.getByLabelText("العمل يوم الاثنين"));
-    submit(container);
+      await user.click(screen.getByLabelText("العمل يوم الاثنين"));
+      submit(container);
 
-    expect(
-      await screen.findByText("تأكيد استبدال أوقات العمل"),
-    ).toBeInTheDocument();
-    expect(updateAvailabilityAction).not.toHaveBeenCalled();
+      expect(
+        await screen.findByText("تأكيد استبدال أوقات العمل", undefined, {
+          timeout: UI_TIMEOUT,
+        }),
+      ).toBeInTheDocument();
+      expect(updateAvailabilityAction).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: /تأكيد الاستبدال/ }));
+      await user.click(screen.getByRole("button", { name: /تأكيد الاستبدال/ }));
 
-    await waitFor(() => expect(updateAvailabilityAction).toHaveBeenCalledTimes(1));
-    const payload = updateAvailabilityAction.mock.calls[0][0] as {
-      rules: { weekday: number }[];
-    };
-    expect(payload.rules.map((rule) => rule.weekday)).toEqual([0, 1]);
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
-    expect(refresh).toHaveBeenCalled();
-  });
+      await waitFor(
+        () => expect(updateAvailabilityAction).toHaveBeenCalledTimes(1),
+        { timeout: UI_TIMEOUT },
+      );
+      const payload = updateAvailabilityAction.mock.calls[0][0] as {
+        rules: { weekday: number }[];
+      };
+      expect(payload.rules.map((rule) => rule.weekday)).toEqual([0, 1]);
+      await waitFor(() => expect(toastSuccess).toHaveBeenCalled(), {
+        timeout: UI_TIMEOUT,
+      });
+      expect(refresh).toHaveBeenCalled();
+    },
+    DIALOG_TEST_TIMEOUT,
+  );
 
   it("blocks an invalid time range before the confirmation step", async () => {
-    const user = userEvent.setup();
     const { container } = renderEditor();
 
     fireEvent.change(document.getElementById("rules.0-end")!, {
@@ -131,7 +153,9 @@ describe("AvailabilityEditor", () => {
     submit(container);
 
     expect(
-      await screen.findByText("وقت النهاية يجب أن يأتي بعد البداية."),
+      await screen.findByText("وقت النهاية يجب أن يأتي بعد البداية.", undefined, {
+        timeout: UI_TIMEOUT,
+      }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("تأكيد استبدال أوقات العمل"),
@@ -141,33 +165,40 @@ describe("AvailabilityEditor", () => {
     expect(
       screen.queryByRole("button", { name: /تأكيد الاستبدال/ }),
     ).not.toBeInTheDocument();
-    expect(user).toBeDefined();
   });
 
-  it("surfaces a server field error on the row that caused it", async () => {
-    const user = userEvent.setup();
-    updateAvailabilityAction.mockResolvedValue({
-      ok: false,
-      error: {
-        code: "INVALID_INPUT",
-        message: "راجع قواعد التوفر.",
-        fieldErrors: { "rules.1.startTime": "استخدم صيغة الوقت HH:mm." },
-      },
-    });
-    const { container } = renderEditor();
+  it(
+    "surfaces a server field error on the row that caused it",
+    async () => {
+      const user = setupUser();
+      updateAvailabilityAction.mockResolvedValue({
+        ok: false,
+        error: {
+          code: "INVALID_INPUT",
+          message: "راجع قواعد التوفر.",
+          fieldErrors: { "rules.1.startTime": "استخدم صيغة الوقت HH:mm." },
+        },
+      });
+      const { container } = renderEditor();
 
-    await user.click(screen.getByLabelText("العمل يوم الاثنين"));
-    submit(container);
-    await user.click(screen.getByRole("button", { name: /تأكيد الاستبدال/ }));
+      await user.click(screen.getByLabelText("العمل يوم الاثنين"));
+      submit(container);
+      await user.click(screen.getByRole("button", { name: /تأكيد الاستبدال/ }));
 
-    await waitFor(() =>
-      expect(screen.getByText("لم يتم حفظ أوقات العمل")).toBeInTheDocument(),
-    );
-    await waitFor(() =>
-      expect(
-        screen.getAllByText("استخدم صيغة الوقت HH:mm.").length,
-      ).toBeGreaterThan(0),
-    );
-    expect(refresh).not.toHaveBeenCalled();
-  });
+      await waitFor(
+        () =>
+          expect(screen.getByText("لم يتم حفظ أوقات العمل")).toBeInTheDocument(),
+        { timeout: UI_TIMEOUT },
+      );
+      await waitFor(
+        () =>
+          expect(
+            screen.getAllByText("استخدم صيغة الوقت HH:mm.").length,
+          ).toBeGreaterThan(0),
+        { timeout: UI_TIMEOUT },
+      );
+      expect(refresh).not.toHaveBeenCalled();
+    },
+    DIALOG_TEST_TIMEOUT,
+  );
 });

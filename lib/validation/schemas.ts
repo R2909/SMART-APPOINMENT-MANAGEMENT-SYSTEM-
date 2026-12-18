@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  MAX_HISTORY_MESSAGE_CHARS,
+  MAX_HISTORY_MESSAGES,
+  MAX_MESSAGE_CHARS,
+} from "@/lib/ai/policy";
 import { validationError } from "@/lib/domain/errors";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -148,14 +153,16 @@ export const askAssistantSchema = z.object({
     .string()
     .trim()
     .min(1, "يرجى كتابة سؤالك أولًا.")
-    .max(2000, "السؤال طويل جدًا (الحد 2000 حرف)."),
+    .max(MAX_MESSAGE_CHARS, "السؤال طويل جدًا (الحد 600 حرف)."),
   history: z
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().max(2000),
+        content: z.string().max(MAX_HISTORY_MESSAGE_CHARS),
       }),
     )
-    .max(10)
+    .max(MAX_HISTORY_MESSAGES)
     .optional(),
 });
+
+export type AskAssistantInput = z.infer<typeof askAssistantSchema>;

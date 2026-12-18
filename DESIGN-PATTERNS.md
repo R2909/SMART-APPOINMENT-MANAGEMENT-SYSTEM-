@@ -119,7 +119,7 @@ This prevents the classic check-then-insert double-booking defect.
 | Factory Method | `NotificationFactory` | One factory per appointment event | `NotificationObserver` | `tests/unit/patterns/factory-method.test.ts` |
 | Strategy | `NotificationChannel` | Email, SMS, In-App, fake channel | `NotificationDispatcher` | `tests/unit/patterns/strategy.test.ts` |
 | Observer | `AppointmentObserver` | Audit, Notification | `AppointmentEventBus` | `tests/unit/patterns/observer.test.ts` |
-| Adapter | `AIProvider` | OpenAI, Gemini, Mock | `AIService` | `tests/unit/patterns/adapter.test.ts` |
+| Adapter | `AIProvider` | Gemini (`GeminiAdapter`) + test doubles | `AIService` | `tests/unit/patterns/adapter.test.ts` |
 
 ---
 
@@ -244,35 +244,41 @@ BookingService.create()
 
 ---
 
-### 4.5 Adapter — AI Providers
+### 4.5 Adapter — AI Provider (Gemini)
 
 **Intent:** Convert the interface of a class into another interface that clients expect.
 
-**Problem:** OpenAI and Gemini expose different HTTP request and response shapes. The domain must depend on one stable interface.
+**Problem:** Gemini exposes its own HTTP request and response shape (`generateContent`). The domain must depend on one stable interface and remain isolated from vendor-specific payloads and API details.
 
 **Participants:**
 
-- `AIProvider` — target interface.
-- `OpenAIAdapter` — adapts the OpenAI Chat Completions API.
-- `GeminiAdapter` — adapts the Gemini `generateContent` API.
-- `MockAdapter` — deterministic local replies.
-- `AIService` — runs guardrails, selects an adapter, and applies fallback.
+- `AIProvider` — target interface (`chat(input): Promise<AIReply>`).
+- `GeminiAdapter` — the only concrete provider adapter; adapts the Gemini `generateContent` API. A future provider can be added behind the same interface.
+- `providers.ts` — provider factory; returns `GeminiAdapter` when `GEMINI_API_KEY` is configured, or `null` so the service can answer with a deterministic unavailable fallback.
+- `AIService` — orchestrates redaction, conversation limits, guardrails, context building, provider selection, and output verification.
 - `guardrails.ts` — emergency short-circuiting, diagnosis refusal, and PII redaction.
+- `prompt.ts` — single source of truth for system rules and provider prompt construction.
+- `policy.ts` — pure conversation-limit policy (message length, question count, handoff thresholds, history cap).
+- `context.ts` — builds localized centre context from the catalog repository so the model cannot invent doctors, services, or policies.
+- `verify.ts` — deterministic post-provider output verification that rejects unsafe booking/cancellation claims and oversized replies.
 
 **Location:**
 
 ```
 lib/ai/provider.ts
-lib/ai/adapters/openai.adapter.ts
+lib/ai/providers.ts
 lib/ai/adapters/gemini.adapter.ts
-lib/ai/adapters/mock.adapter.ts
 lib/ai/guardrails.ts
+lib/ai/prompt.ts
+lib/ai/policy.ts
+lib/ai/context.ts
+lib/ai/verify.ts
 lib/ai/service.ts
 ```
 
-**Why this is Adapter, not Strategy:** Strategy selects between interchangeable algorithms behind one interface. Adapter translates an incompatible external interface into the interface the domain expects. OpenAI and Gemini are external shapes, so Adapter is the correct structural pattern.
+**Why this is Adapter, not Strategy:** Strategy selects between interchangeable algorithms behind one interface. Adapter translates an incompatible external interface into the interface the domain expects. Gemini's HTTP shape is external to the domain, so Adapter is the correct structural pattern; test doubles can substitute for the provider in tests.
 
-**Test evidence:** A fake `fetch` verifies request mapping and response parsing for OpenAI and Gemini. The mock adapter performs no network access. Emergency and diagnosis guardrails short-circuit before any provider call. Email addresses and phone numbers are redacted.
+**Test evidence:** A fake `fetch` verifies request mapping and response parsing for Gemini. Emergency and diagnosis guardrails short-circuit before any provider call. Conversation limits, prompt construction, and output verification are tested without network access. Email addresses and phone numbers are redacted.
 
 ---
 
@@ -291,9 +297,7 @@ BookingService
 
 AIService
   └── AIProvider                     (Adapter target)
-        ├── OpenAIAdapter
-        ├── GeminiAdapter
-        └── MockAdapter
+        └── GeminiAdapter            (only external provider; deterministic fallback when unconfigured)
 ```
 
 ---
@@ -316,9 +320,9 @@ AIService
 
 ### 6.3 Add a New AI Provider
 
-1. Implement `AIProvider` in `lib/ai/adapters/`.
-2. Add it to the provider chain in `AIService`.
-3. Add a contract test with a fake `fetch`.
+1. Implement `AIProvider` in `lib/ai/adapters/`, building requests with `buildProviderPrompt` from `lib/ai/prompt.ts`.
+2. Register selection in `lib/ai/providers.ts` (keep `GEMINI_API_KEY`/Gemini as the default; return `null` or the chosen adapter when unconfigured).
+3. Add a contract test with a fake `fetch` and cover guardrails/output verification; `AIService` and `policy.ts` stay provider-agnostic.
 
 ### 6.4 Add a New Appointment Side Effect
 
@@ -381,7 +385,7 @@ The service layer and the four patterns are identical in both modes. Only the re
 | Attribute | Design Mechanism |
 |-----------|------------------|
 | Correctness | Atomic repository write, exclusion constraint, idempotency |
-| Testability | Ports, constructor injection, adapters, deterministic mock |
+| Testability | Ports, constructor injection, adapters, fake `fetch`/test doubles, deterministic output verification |
 | Replaceability | Composition root and interchangeable adapters |
 | Extensibility | Factory registry, observer subscription, channel injection |
 | Security | Service authorization, RLS, RPC-only writes, server-only admin client |

@@ -1,13 +1,13 @@
 -- =============================================================================
--- supabase/seed.sql — local-only seed hook
+-- supabase/seed.sql — seed hook kept for Supabase CLI metadata
 --
--- `supabase db reset` runs migrations first (0006 already seeds the catalog),
--- then this file. Keep it non-destructive so `reset` and a plain
--- `supabase db push` end in the same catalog state.
+-- Supabase Cloud only: this project does not use Docker or a local Supabase
+-- stack. Migrations seed the catalog (0006); keep this file non-destructive so
+-- `supabase db push` and seed runs end in the same catalog state.
 --
 -- Demo AUTH USERS are intentionally NOT created here: passwords must never
--- live in SQL. Run `node scripts/seed-supabase.mjs` after `supabase start` to
--- create patient@demo.com / doctor@demo.com / admin@demo.com and link d1.
+-- live in SQL. Run `npm run db:seed` (scripts/seed-supabase.mjs) to create
+-- patient@demo.com / doctor@demo.com / admin@demo.com and link d1.
 -- =============================================================================
 
 -- Re-assert the single settings row (no-op if 0006 already inserted it).

@@ -82,6 +82,13 @@ async function createBooked() {
   return result.data;
 }
 
+async function createConfirmed() {
+  const appointment = await createBooked();
+  const approved = await approveAppointment(appointment.id, admin);
+  if (!approved.ok) throw new Error(`approval failed: ${approved.error.code}`);
+  return approved.data;
+}
+
 beforeEach(() => {
   resetStore();
   resetContainer();
@@ -154,6 +161,90 @@ describe("booking lifecycle", () => {
     }
   });
 
+  it("keeps a confirmed appointment confirmed when an admin reschedules it", async () => {
+    const appointment = await createConfirmed();
+    const target = await findSlot();
+
+    const result = await rescheduleAppointment(
+      appointment.id,
+      target.startAt,
+      admin,
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe("confirmed");
+      expect(result.data.startAt).toBe(target.startAt);
+    }
+    const stored = getStore().appointments.find(
+      (item) => item.id === appointment.id,
+    );
+    expect(stored?.status).toBe("confirmed");
+    expect(getStore().auditEvents[0]?.type).toBe("appointment.rescheduled");
+  });
+
+  it("keeps a confirmed appointment confirmed when the owning doctor reschedules it", async () => {
+    const appointment = await createConfirmed();
+    const target = await findSlot();
+
+    const result = await rescheduleAppointment(
+      appointment.id,
+      target.startAt,
+      doctor,
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe("confirmed");
+      expect(result.data.startAt).toBe(target.startAt);
+    }
+  });
+
+  it("returns a confirmed appointment to pending when the patient reschedules it", async () => {
+    const appointment = await createConfirmed();
+    const target = await findSlot();
+
+    const result = await rescheduleAppointment(
+      appointment.id,
+      target.startAt,
+      patient,
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe("pending");
+      expect(result.data.startAt).toBe(target.startAt);
+    }
+  });
+
+  it("keeps a pending appointment pending when an admin reschedules it", async () => {
+    const appointment = await createBooked();
+    const target = await findSlot();
+
+    const result = await rescheduleAppointment(
+      appointment.id,
+      target.startAt,
+      admin,
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.status).toBe("pending");
+  });
+
+  it("keeps a pending appointment pending when the owning doctor reschedules it", async () => {
+    const appointment = await createBooked();
+    const target = await findSlot();
+
+    const result = await rescheduleAppointment(
+      appointment.id,
+      target.startAt,
+      doctor,
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.status).toBe("pending");
+  });
+
   it("lets the owning doctor complete or mark no-show", async () => {
     const first = await createBooked();
     await approveAppointment(first.id, admin);
@@ -188,6 +279,16 @@ describe("booking lifecycle", () => {
     );
     expect(doctorBook.ok).toBe(false);
     if (!doctorBook.ok) expect(doctorBook.error.code).toBe("FORBIDDEN");
+
+    const otherDoctorReschedule = await rescheduleAppointment(
+      appointment.id,
+      (await findSlot()).startAt,
+      otherDoctor,
+    );
+    expect(otherDoctorReschedule.ok).toBe(false);
+    if (!otherDoctorReschedule.ok) {
+      expect(otherDoctorReschedule.error.code).toBe("FORBIDDEN");
+    }
   });
 
   it("rejects invalid status transitions", async () => {

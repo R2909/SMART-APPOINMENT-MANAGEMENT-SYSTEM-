@@ -35,6 +35,9 @@ export function AppointmentActions({
   days,
   canCancel,
   canReschedule,
+  appointmentStatus = "pending",
+  actorRole = "patient",
+  isOwner = false,
 }: {
   appointmentId: string;
   doctorId: string;
@@ -42,6 +45,9 @@ export function AppointmentActions({
   days: Day[];
   canCancel: boolean;
   canReschedule: boolean;
+  appointmentStatus?: string;
+  actorRole?: "patient" | "doctor" | "admin";
+  isOwner?: boolean;
 }) {
   const router = useRouter();
   const { t, tError } = useI18n();
@@ -76,6 +82,10 @@ export function AppointmentActions({
     });
   }
 
+  const keepsConfirmed =
+    appointmentStatus === "confirmed" &&
+    (actorRole === "admin" || (actorRole === "doctor" && isOwner));
+
   function reschedule() {
     if (!slotStart) return;
     startTransition(async () => {
@@ -84,7 +94,11 @@ export function AppointmentActions({
         slotStart,
       );
       if (result.ok) {
-        toast.success(t("تم إرسال طلب إعادة الجدولة"));
+        toast.success(
+          result.data.status === "confirmed"
+            ? t("تمت إعادة جدولة الموعد")
+            : t("تم إرسال طلب إعادة الجدولة"),
+        );
         setRescheduleOpen(false);
         router.refresh();
       } else {
@@ -107,9 +121,13 @@ export function AppointmentActions({
             <DialogHeader>
               <DialogTitle>{t("إعادة جدولة الموعد")}</DialogTitle>
               <DialogDescription>
-                {t(
-                  "اختر وقتًا جديدًا. سيعود الطلب لحالة الانتظار حتى توافق الإدارة.",
-                )}
+                {keepsConfirmed
+                  ? t(
+                      "اختر وقتًا جديدًا. سيبقى الموعد مؤكدًا بعد إعادة الجدولة.",
+                    )
+                  : t(
+                      "اختر وقتًا جديدًا. سيعود الطلب لحالة الانتظار حتى توافق الإدارة.",
+                    )}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">

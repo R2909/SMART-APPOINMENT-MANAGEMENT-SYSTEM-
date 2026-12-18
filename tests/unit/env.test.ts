@@ -13,8 +13,11 @@ const MANAGED_KEYS = [
   "AUTH_SECRET",
   "NEXT_PHASE",
   "NEXT_PUBLIC_SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "GEMINI_API_KEY",
+  "GEMINI_MODEL",
 ] as const;
 
 type EnvOverrides = Record<string, string | undefined>;
@@ -116,7 +119,7 @@ describe("env: production fail-closed (H1)", () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
-  it("does not refuse production when DATA_SOURCE=supabase is configured", async () => {
+  it("does not refuse production when DATA_SOURCE=supabase is configured with the legacy anon key", async () => {
     const mod = await loadEnv({
       NODE_ENV: "production",
       DATA_SOURCE: "supabase",
@@ -126,6 +129,97 @@ describe("env: production fail-closed (H1)", () => {
     });
 
     expect(mod.isSupabaseMode).toBe(true);
+    expect(mod.supabasePublicKey).toBe("anon-key");
     expect(console.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("env: Supabase publishable key naming", () => {
+  it("accepts NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY for supabase mode", async () => {
+    const mod = await loadEnv({
+      DATA_SOURCE: "supabase",
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+    });
+
+    expect(mod.isSupabaseMode).toBe(true);
+    expect(mod.supabasePublicKey).toBe("sb_publishable_test");
+  });
+
+  it("falls back to the legacy anon key when the publishable key is unset", async () => {
+    const mod = await loadEnv({
+      DATA_SOURCE: "supabase",
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "legacy-anon-key",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+    });
+
+    expect(mod.supabasePublicKey).toBe("legacy-anon-key");
+  });
+
+  it("prefers the publishable key when both keys are set", async () => {
+    const mod = await loadEnv({
+      DATA_SOURCE: "supabase",
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "legacy-anon-key",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+    });
+
+    expect(mod.supabasePublicKey).toBe("sb_publishable_test");
+  });
+
+  it("throws a message mentioning the publishable key when both public keys are missing", async () => {
+    await expect(
+      loadEnv({
+        DATA_SOURCE: "supabase",
+        NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+      }),
+    ).rejects.toThrow(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+  });
+});
+
+describe("env: GEMINI_MODEL defaulting (H1)", () => {
+  const DEFAULT_MODEL = "gemini-2.0-flash";
+
+  it("falls back to the default when GEMINI_MODEL is empty", async () => {
+    const mod = await loadEnv({
+      NODE_ENV: "development",
+      DATA_SOURCE: "static",
+      GEMINI_MODEL: "",
+    });
+
+    expect(mod.env.GEMINI_MODEL).toBe(DEFAULT_MODEL);
+  });
+
+  it("falls back to the default when GEMINI_MODEL is whitespace", async () => {
+    const mod = await loadEnv({
+      NODE_ENV: "development",
+      DATA_SOURCE: "static",
+      GEMINI_MODEL: "   \t ",
+    });
+
+    expect(mod.env.GEMINI_MODEL).toBe(DEFAULT_MODEL);
+  });
+
+  it("falls back to the default when GEMINI_MODEL is missing", async () => {
+    const mod = await loadEnv({
+      NODE_ENV: "development",
+      DATA_SOURCE: "static",
+    });
+
+    expect(mod.env.GEMINI_MODEL).toBe(DEFAULT_MODEL);
+  });
+
+  it("preserves and trims a valid custom model", async () => {
+    const mod = await loadEnv({
+      NODE_ENV: "development",
+      DATA_SOURCE: "static",
+      GEMINI_MODEL: "  gemini-2.5-pro  ",
+    });
+
+    expect(mod.env.GEMINI_MODEL).toBe("gemini-2.5-pro");
   });
 });

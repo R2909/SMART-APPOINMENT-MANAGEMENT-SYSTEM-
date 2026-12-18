@@ -281,6 +281,22 @@ export async function cancelAppointment(
   return ok(updated);
 }
 
+/**
+ * Admin and owning-doctor reschedules preserve an already-confirmed
+ * appointment. Patient reschedules, and any move of a pending appointment,
+ * return to pending for re-approval.
+ */
+function rescheduleStatus(
+  appointment: Appointment,
+  actor: SessionUser,
+): Appointment["status"] {
+  if (appointment.status !== "confirmed") return "pending";
+  const isAdmin = actor.role === "admin";
+  const isOwningDoctor =
+    actor.role === "doctor" && appointment.doctorId === actor.doctorId;
+  return isAdmin || isOwningDoctor ? "confirmed" : "pending";
+}
+
 export async function rescheduleAppointment(
   appointmentId: string,
   newStartAt: string,
@@ -320,7 +336,7 @@ export async function rescheduleAppointment(
     ...appointment,
     startAt,
     endAt,
-    status: "pending",
+    status: rescheduleStatus(appointment, actor),
     version: appointment.version + 1,
     updatedAt: new Date().toISOString(),
   };

@@ -3,17 +3,17 @@
 **Document type:** Formal test report  
 **Project:** Sakina — Smart Appointment Management System  
 **Stack:** Next.js 15, React 19, TypeScript, Supabase, Vitest, pgTAP  
-**Status:** Passed (application suite); database suite prepared and pending execution in a Docker-enabled environment
+**Status:** Passed (application suite 28 files / 285 tests); Supabase Cloud migrations `0001`–`0011` applied and pgTAP verified on cloud (71 assertions via MCP + 6-case probe for 0006); local Node pgTAP runner not yet used (connection strings empty; not automated in CI)
 
 ---
 
 ## 1. Executive Summary
 
-The application test suite comprises **11 test files and 55 test cases**, all passing. The suite covers domain time rules, booking invariants, authentication, internationalization, the four GoF patterns, repository contracts, and the end-to-end booking lifecycle. Type checking and the production build also pass.
+The application test suite comprises **28 test files and 285 test cases**, all passing (~26s). The suite covers domain time rules, booking invariants, authentication, internationalization, the four GoF patterns, AI action/policy/provider/session/verify behavior, database-runner helpers, repository contracts and concurrency, notification identity, and the end-to-end booking lifecycle. Type checking and the production build also pass.
 
 A clean staged-tree checkout was verified with `npm ci`, `npm run build`, and `npm run test:run`; all succeeded without a local `.env.local`.
 
-The Supabase database suite contains **4 pgTAP files with 54 assertions**. It was not executed in the sandbox because Docker and the Supabase CLI are unavailable; the SQL was parsed and executed against a PostgreSQL engine by the database workstream.
+The Supabase database suite contains **6 pgTAP files with 77 assertions** (`supabase/tests/*.sql`). `npm run test:db` runs `scripts/run-db-tests.mjs`, a pure-Node runner that connects to Supabase Cloud with `pg` (node-postgres). It prefers `DIRECT_URL` (direct port-5432 session connection) and falls back to `DATABASE_URL`, warning when the chosen URL looks like a pooler (port 6543 or pooler host). Before connecting it validates every test file: each must contain `BEGIN` and end with `ROLLBACK;`, rejecting `COMMIT` or `ROLLBACK TO` outside comments. TAP evaluation requires a `1..N` plan, `ok` count equal to the plan, zero failures, and non-empty TAP output; statement/lock/query timeouts default to 60s/15s/90s (env-overridable). It does not use Docker, a local Supabase stack, or a CLI container, and requires cloud migrations and the pgTAP extension (migration `0001` installs it into `extensions`; the runner auto-creates it if absent). The Node runner has not yet been used against cloud because both connection strings are currently empty, and CI does not run the database suite automatically. On 2026-12-18 migrations `0001`–`0011` were applied to the single Supabase Cloud project via Supabase MCP (9 migrations in history, 11 public tables, catalog seeded: 6 doctors / 8 services / 5 departments / 30 availability rules / 1 clinic setting; test fixtures rolled back leaving 0 profiles/appointments/events). pgTAP `0001`–`0005` (71 assertions) passed via Supabase MCP, and `0006` (6 assertions) passed an equivalent transactional probe; the `throws_ok` arity in tests 0001–0003 was fixed to pass an explicit error message `null`.
 
 ---
 
@@ -43,7 +43,7 @@ Out of scope for this report:
         ┌─────────────────────────────┐
         │ Manual / smoke (browser)    │  booking, admin, doctor, AI, RTL
         ├─────────────────────────────┤
-        │ pgTAP (Supabase)            │  RLS, RPC, exclusion constraint
+        │ pgTAP (Supabase Cloud)      │  RLS, RPC, exclusion constraint
         ├─────────────────────────────┤
         │ Integration (services)      │  booking lifecycle, authorization
         ├─────────────────────────────┤
@@ -66,8 +66,9 @@ The strategy follows the test pyramid. Critical correctness paths receive both u
 | @testing-library/react | UI interaction support |
 | jsdom | Browser-like test environment |
 | @vitest/coverage-v8 | Coverage reporting |
-| pgTAP | PostgreSQL/Supabase test harness |
-| Supabase CLI | Local database and `supabase test db` |
+| pgTAP | PostgreSQL/Supabase test harness (extensions schema) |
+| node-postgres (`pg`) | Pure-Node pgTAP runner (`scripts/run-db-tests.mjs`) against Supabase Cloud via `DIRECT_URL` (preferred) / `DATABASE_URL` fallback; no Docker or local stack |
+| Supabase CLI | Pinned `npx --yes supabase@3.7.0`, used only by `db:link` and `db:push` (not the test runner) |
 
 Test configuration: `vitest.config.ts`  
 Setup: `tests/setup.ts`  
@@ -79,31 +80,56 @@ Server-only mock: `tests/mocks/server-only.ts`
 
 ### 5.1 Unit Tests
 
+24 unit files:
+
 | File | Coverage Focus |
 |------|----------------|
+| `tests/unit/ai-action.test.ts` | Server action question-budget cookie enforcement, signed-cookie trust, missing-secret fallback to history, cookie catch-up, guardrail replies exempt from budget |
+| `tests/unit/ai-policy.test.ts` | Conversation limits, handoff thresholds, question counting, question-budget cookie policy |
+| `tests/unit/ai-providers.test.ts` | Gemini-only provider factory (null without key, `GeminiAdapter` with key) |
+| `tests/unit/ai-session.test.ts` | Signed question-budget cookie helpers (HMAC-SHA256 with `AUTH_SECRET`; tampered/unsigned/wrong-secret/expired cookies rejected; increments stay signed) |
+| `tests/unit/ai-service.test.ts` | Guardrail short-circuiting, conversation limits, unavailable fallback, localization, PII redaction including truncated phone prefixes in history and current message |
+| `tests/unit/ai-verify.test.ts` | Output verification rejects empty/oversized/unsafe claims (including mixed refusal+diagnosis claims) and accepts normal guidance |
+| `tests/unit/appointment-expiry.test.ts` | Pending expiry mapping, 48h TTL clamp, stale-hold sweeps, cron authorization |
 | `tests/unit/auth.test.ts` | Demo login, registration, duplicate email, guest session |
+| `tests/unit/availability-draft.test.ts` | Weekly draft build/validation, payload mapping, diffing, server field errors |
+| `tests/unit/availability-editor.test.tsx` | Availability editor prefill, dirty gating, time-range validation, confirmation flow |
 | `tests/unit/booking.test.ts` | Conflict rejection, exact slot membership, idempotent replay, cutoff, idempotent cancellation |
+| `tests/unit/check-env.test.ts` | Env checker accepts publishable key/legacy alias, rejects missing/mismatched keys, never echoes secrets |
+| `tests/unit/doctor-schedule.test.ts` | Schedule replacement authorization, validation, ownership resolution |
+| `tests/unit/env.test.ts` | Production fail-closed rules, publishable key naming/legacy alias, Gemini model defaulting |
 | `tests/unit/i18n-doctor-data.test.ts` | Arabic, English, and Turkish localization of doctors, services, and UI strings |
+| `tests/unit/notification-outbox.test.ts` | Notification record mapping and `patient_id` persistence in the Supabase outbox |
+| `tests/unit/patient-account.test.ts` | Patient appointment dashboard counters without overlap |
+| `tests/unit/run-db-tests.test.ts` | 36 pure tests for runner helpers: TAP evaluation, result extraction, error sanitization, connection preference (`DIRECT_URL` over `DATABASE_URL`, pooler warning), timeouts, SQL file validation |
+| `tests/unit/store-lock.test.ts` | Per-key async store lock serialization, isolation, and release on error |
 | `tests/unit/time.test.ts` | Clinic timezone conversion, half-open overlap, month boundaries, weekday calculation |
-| `tests/unit/ai-service.test.ts` | Guardrail short-circuiting, mock provider fallback, localization |
 | `tests/unit/patterns/factory-method.test.ts` | Event-to-notification-draft mapping per event type |
 | `tests/unit/patterns/strategy.test.ts` | Injected channels, failure isolation, missing-channel handling |
 | `tests/unit/patterns/observer.test.ts` | Multi-subscriber delivery, failure isolation, unsubscribe |
-| `tests/unit/patterns/adapter.test.ts` | OpenAI/Gemini request-response mapping, mock provider, emergency/diagnosis guardrails, PII redaction |
+| `tests/unit/patterns/adapter.test.ts` | Gemini request-response mapping, prompt building, emergency/diagnosis guardrails, PII redaction |
 
 ### 5.2 Contract Tests
 
+2 contract files:
+
 | File | Coverage Focus |
 |------|----------------|
+| `tests/contract/appointment-concurrency.test.ts` | Concurrent `createIfSlotFree` race: one winner, idempotent replay collapse, per-doctor keying, no leaked locks |
 | `tests/contract/appointment-repository.test.ts` | Atomic create, overlap conflict, adjacent ranges, idempotency replay and reuse, reschedule conflict, cancellation release |
 
 ### 5.3 Integration Tests
 
+2 integration files:
+
 | File | Coverage Focus |
 |------|----------------|
-| `tests/integration/booking-service.test.ts` | Full booking lifecycle, audit and notification side effects, approval, rejection, cancellation, rescheduling, completion, no-show, forbidden actions, invalid transitions |
+| `tests/integration/booking-service.test.ts` | Full booking lifecycle, reschedule status rules by actor, audit and notification side effects, approval, rejection, cancellation, completion, no-show, forbidden actions, invalid transitions |
+| `tests/integration/notification-outbox-identity.test.ts` | Outbox identity through the real event bus: legacy null/empty owner handling and no cross-patient leakage |
 
 ### 5.4 Database Tests (pgTAP)
+
+6 files / 77 assertions:
 
 | File | Assertions | Coverage Focus |
 |------|------------|----------------|
@@ -111,6 +137,8 @@ Server-only mock: `tests/mocks/server-only.ts`
 | `supabase/tests/0002_booking.test.sql` | 12 | Booking RPC, overlap rejection, adjacent slot, idempotency, cancellation release, cutoff |
 | `supabase/tests/0003_events.test.sql` | 12 | Append-only audit, one event per mutation, privacy of busy ranges |
 | `supabase/tests/0004_schedule.test.sql` | 16 | Atomic schedule replacement, ownership checks, admin override, full replacement semantics |
+| `supabase/tests/0005_pending_expiry.test.sql` | 17 | Stale pending sweeps, slot reuse, pending deadline lifecycle, confirmed rows never swept, service-role-only sweeper |
+| `supabase/tests/0006_reschedule_status.test.sql` | 6 | Reschedule status preservation by actor (admin/doctor/patient), pending preservation, non-owner denial |
 
 ---
 
@@ -119,9 +147,9 @@ Server-only mock: `tests/mocks/server-only.ts`
 ### 6.1 Application Suite
 
 ```
-Test Files  11 passed (11)
-Tests       55 passed (55)
-Duration    ~11s
+Test Files  28 passed (28)
+Tests       285 passed (285)
+Duration    ~26s
 ```
 
 ### 6.2 Static Quality Gates
@@ -129,33 +157,33 @@ Duration    ~11s
 | Gate | Command | Result |
 |------|---------|--------|
 | TypeScript | `npm run typecheck` | Passed (exit 0) |
-| Unit + integration tests | `npm run test:run` | 11 files / 55 tests passed |
+| Unit + contract + integration tests | `npm run test:run` | 28 files / 285 tests passed |
 | Coverage | `npm run test:coverage` | Thresholds passed |
 | Production build | `npm run build` | Passed; all routes compiled |
 | Environment validation | `npm run env:check` | Passed in static mode |
 | Clean public checkout | `npm ci && npm run build && npm run test:run` | Passed |
-| Database tests | `npm run test:db` | Not executed (no Docker/Supabase CLI in sandbox) |
+| Database tests | `npm run test:db` | Node runner pending (`DATABASE_URL`/`DIRECT_URL` empty); Supabase Cloud verified via MCP on 2026-12-18: migrations 0001–0011 applied, pgTAP 0001–0005 (71 assertions) passed + 0006 6-case probe passed; no Docker; CI does not run it automatically |
 
 ### 6.3 Coverage
 
 ```
-Statements : 56.45%
-Branches   : 42.25%
-Functions  : 56.56%
-Lines      : 58.99%
+Statements : 70.85%
+Branches   : 62.14%
+Functions  : 65.1%
+Lines      : 73.35%
 ```
 
-Coverage is deliberately concentrated on correctness-critical code. Translation dictionaries, seed data, and the Supabase adapter are excluded from the unit coverage gate because they are either declarative or covered by database tests.
+Thresholds are enforced by `npm run test:coverage` and passed. Coverage is deliberately concentrated on correctness-critical code; translation dictionaries, seed data, and the Supabase adapter are excluded from the unit coverage gate because they are either declarative or covered by database tests.
 
 ### 6.4 Critical-Path Coverage Gates
 
 | Path | Gate | Actual |
 |------|------|--------|
-| `lib/services/booking.ts` | 75% lines | 80% |
-| `lib/services/availability.ts` | 85% lines | 91% |
-| `lib/events/**` | 90% lines | 100% |
-| `lib/notifications/**` | 85% lines | 100% |
-| `lib/ai/**` | 70% lines | 90% |
+| `lib/services/booking.ts` | 75% lines | 79.87% |
+| `lib/services/availability.ts` | 85% lines | 93.44% |
+| `lib/events/**` | 90% lines | Threshold passed |
+| `lib/notifications/**` | 85% lines | Threshold passed |
+| `lib/ai/**` | 70% lines | 100% |
 
 ---
 
@@ -243,12 +271,12 @@ Coverage is deliberately concentrated on correctness-critical code. Translation 
 
 ## 10. Known Limitations and Open Items
 
-1. `npm run test:db` was not executed in the sandbox; it requires Docker and the Supabase CLI.
-2. The Supabase adapter is not exercised by the JavaScript test suite; its correctness is delegated to the RPC and pgTAP coverage.
+1. `npm run test:db` runs the pure-Node pgTAP runner (`scripts/run-db-tests.mjs`) with `pg` against Supabase Cloud, preferring `DIRECT_URL` and falling back to `DATABASE_URL`; both are currently empty, so this Node runner has not yet been used against cloud. It validates test files (`BEGIN`/trailing `ROLLBACK;`, no `COMMIT`/`ROLLBACK TO` outside comments) and enforces TAP plan/ok-count/failure checks with default timeouts 60s/15s/90s (env-overridable). No Docker or local Supabase stack is used, and CI does not currently run the database suite automatically. On 2026-12-18 migrations `0001`–`0011` were applied to the single Supabase Cloud project via Supabase MCP (9 migrations in history, 11 public tables, catalog seeded: 6 doctors / 8 services / 5 departments / 30 availability rules / 1 clinic setting; test fixtures rolled back leaving 0 profiles/appointments/events). pgTAP `0001`–`0005` (71 assertions) passed via Supabase MCP and `0006` (6 assertions) passed an equivalent transactional probe.
+2. The Supabase adapter is not exercised by the JavaScript test suite; its correctness is delegated to the RPC and pgTAP coverage (verified on Supabase Cloud via MCP on 2026-12-18: 0001–0005 = 71 assertions passed; 0006 = 6-case probe passed).
 3. The notification outbox has no external delivery worker; delivery is simulated in-process.
 4. `appointment_events` is readable by administrators only; patients and doctors do not receive a timeline in Supabase mode.
 5. Guest booking is intentionally unsupported in Supabase mode.
-6. `.github/` is excluded from the public repository, so continuous integration is replaced by the local `npm run verify` gate or Vercel Git integration.
+6. `.github/` is included in the repository with `.github/workflows/ci.yml`, which runs typecheck, tests, and build on push and pull requests to `master` (a deploy job is gated by `vars.VERCEL_ENABLED == 'true'`). Running the local `npm run verify` gate is still recommended before pushing.
 
 ---
 
@@ -257,11 +285,11 @@ Coverage is deliberately concentrated on correctness-critical code. Translation 
 | Gate | Command | Result |
 |------|---------|--------|
 | TypeScript | `npm run typecheck` | Passed |
-| Unit and integration | `npm run test:run` | 11 files / 55 tests passed |
-| Coverage | `npm run test:coverage` | Gates passed; 58.99% lines overall |
+| Unit, contract, and integration | `npm run test:run` | 28 files / 285 tests passed |
+| Coverage | `npm run test:coverage` | Gates passed; 73.35% lines overall |
 | Production build | `npm run build` | Passed |
 | Environment check | `npm run env:check` | Passed in static mode |
-| Database suite | `npm run test:db` | Pending Docker-enabled environment |
+| Database suite | `npm run test:db` / MCP | CI: not automated; Node runner pending `DATABASE_URL`/`DIRECT_URL`; cloud migrations 0001–0011 applied 2026-12-18; pgTAP 0001–0005 passed via MCP (71 assertions) + 0006 probe passed |
 | Clean public checkout | `npm ci && npm run build && npm run test:run` | Passed |
 | Repository hygiene | `git ls-files` contains no internal files | Verified |
 
@@ -276,11 +304,11 @@ cp .env.example .env.local
 npm run verify
 ```
 
-Database suite:
+Database suite (Supabase Cloud only; no Docker/local stack). `db:link` and `db:push` use pinned `npx --yes supabase@3.7.0`; `test:db` uses the pure-Node `pg` runner, preferring `DIRECT_URL` and falling back to `DATABASE_URL` (migrations applied; pgTAP extension available, auto-created by the runner if absent):
 
 ```bash
-npm run db:start
-npm run db:reset
+npm run db:link
+npm run db:push
 npm run db:seed
 npm run test:db
 ```

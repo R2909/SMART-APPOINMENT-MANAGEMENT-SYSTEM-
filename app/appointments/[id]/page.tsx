@@ -188,6 +188,12 @@ export default async function AppointmentDetailPage({
                   days={days}
                   canCancel={canCancel}
                   canReschedule={canReschedule}
+                  appointmentStatus={appointment.status}
+                  actorRole={user.role}
+                  isOwner={
+                    user.role === "doctor" &&
+                    user.doctorId === appointment.doctorId
+                  }
                 />
               </div>
               {!canManageStatus ? (

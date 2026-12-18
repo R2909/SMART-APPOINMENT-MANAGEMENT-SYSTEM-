@@ -26,8 +26,7 @@ The document also defines the environment variables, security rules, troubleshoo
 | Node.js | 22.20.0 | Required by the toolchain |
 | npm | 10 | Included with Node.js 22 |
 | Git | Recent version | Repository checkout |
-| Supabase CLI | Latest (optional) | Required only for Supabase mode |
-| Docker | Optional | Required by `supabase start` |
+| Supabase CLI | 3.7.0 pinned via `npx --yes supabase@3.7.0` (optional) | Used only by `db:link` and `db:push`; `test:db` is a pure-Node `pg` runner; no Docker or local stack |
 | Vercel account | Optional | Required for managed deployment |
 
 Verification:
@@ -87,7 +86,7 @@ In development, the header exposes a role switcher and the login page offers gue
 - Data is stored in process memory and resets on restart.
 - Data is not shared across serverless instances.
 - Email and SMS delivery are simulated and written to the admin outbox.
-- AI uses deterministic mock responses unless a provider key is configured.
+- AI uses Gemini when `GEMINI_API_KEY` is configured; otherwise the assistant returns a deterministic unavailable reply that points to booking and appointments. The question-budget cookie is HMAC-signed with `AUTH_SECRET` (unsigned/tampered cookies are ignored; missing `AUTH_SECRET` falls back to history-only counting), guardrail safety replies do not consume budget, PII redaction covers truncated phone prefixes in history and current message, and output verification rejects mixed refusal+diagnosis claims.
 - Static mode is not a production persistence mechanism.
 
 ---
@@ -103,13 +102,13 @@ In development, the header exposes a role switcher and the login page offers gue
 | `SECONDARY_TIMEZONE` | server | No | Default `Europe/Istanbul` |
 | `CANCELLATION_CUTOFF_HOURS` | server | No | Default `24` |
 | `LEAD_TIME_HOURS` | server | No | Default `2` |
-| `NEXT_PUBLIC_SUPABASE_URL` | public | Supabase mode | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Supabase mode | Public key; RLS protects data |
-| `SUPABASE_SERVICE_ROLE_KEY` | server only | Supabase mode | Bypasses RLS; used by the notification outbox and seed scripts |
-| `SUPABASE_PROJECT_ID` | CLI | Supabase mode | Project reference |
-| `DATABASE_URL` / `DIRECT_URL` | CLI | Supabase mode | PostgreSQL connection strings |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | server | No | Optional AI provider |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | No | Optional AI provider |
+| `NEXT_PUBLIC_SUPABASE_URL` | public | Supabase mode | Supabase Cloud project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public | Supabase mode | Canonical public key; RLS protects data |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | No | Legacy alias for the publishable key (accepted when the publishable key is unset) |
+| `SUPABASE_SERVICE_ROLE_KEY` | server only | Supabase mode | Bypasses RLS; used by the notification outbox and seed scripts; never expose to the browser |
+| `SUPABASE_PROJECT_ID` | CLI | Supabase mode | Project reference used by `db:link` |
+| `DATABASE_URL` / `DIRECT_URL` | server/CLI | Supabase mode | PostgreSQL connection strings used by the `test:db` pgTAP runner (`DIRECT_URL` preferred, `DATABASE_URL` fallback) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | No | Optional Gemini AI provider (only AI provider) |
 
 ### 4.1 Configuration Consistency
 
@@ -122,7 +121,7 @@ In Supabase mode, `clinic_settings` in the database is the authority for `timezo
 ### 5.1 Create the Project
 
 1. Create a project at `https://supabase.com/dashboard`.
-2. Copy the project URL, the anon/publishable key, and the service-role key.
+2. Copy the project URL, the publishable key (legacy anon key is accepted as an alias), and the service-role key.
 3. Copy the project reference from the dashboard URL:
    `https://supabase.com/dashboard/project/<PROJECT_REF>`.
 
@@ -131,19 +130,25 @@ Add the following to `.env.local`:
 ```dotenv
 DATA_SOURCE=supabase
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+# Legacy alias accepted when the publishable key is unset:
+# NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key>
 SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
 SUPABASE_PROJECT_ID=<project-ref>
 DATABASE_URL=postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres
 DIRECT_URL=postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres
 ```
 
-### 5.2 Link the Project
+### 5.2 Link the Cloud Project
+
+All Supabase commands target a hosted (cloud) project. No Docker or local Supabase stack is used.
 
 ```bash
-npx supabase login
-npx supabase link --project-ref "$SUPABASE_PROJECT_ID"
+npx --yes supabase@3.7.0 login
+npm run db:link
 ```
+
+`db:link` wraps `npx --yes supabase@3.7.0 link --project-ref "$SUPABASE_PROJECT_ID"` with `.env.local` loaded; `db:push` uses the same pinned CLI with `--remote --yes`.
 
 ### 5.3 Environment Loading with `dotenv-cli`
 
@@ -155,12 +160,10 @@ Available scripts:
 {
   "scripts": {
     "env:check": "dotenv -e .env.local -- node scripts/check-env.mjs",
-    "db:start": "npx supabase start",
-    "db:stop": "npx supabase stop",
-    "db:push": "dotenv -e .env.local -- npx supabase db push",
-    "db:reset": "dotenv -e .env.local -- npx supabase db reset",
+    "db:link": "dotenv -e .env.local -- sh -c 'npx --yes supabase@3.7.0 link --project-ref \"$SUPABASE_PROJECT_ID\"'",
+    "db:push": "dotenv -e .env.local -- sh -c 'npx --yes supabase@3.7.0 db push --remote --yes'",
     "db:seed": "dotenv -e .env.local -- node scripts/seed-supabase.mjs",
-    "test:db": "dotenv -e .env.local -- npx supabase test db"
+    "test:db": "dotenv -e .env.local -- node scripts/run-db-tests.mjs"
   }
 }
 ```
@@ -175,23 +178,22 @@ The script prints only variable names and availability status; it never prints v
 
 ### 5.4 Apply Migrations and Seed Data
 
-Hosted project:
+Cloud project only (after `npx --yes supabase@3.7.0 login` and `npm run db:link`):
 
 ```bash
-npm run db:push
+npm run db:push   # pinned supabase@3.7.0 db push --remote --yes
 npm run db:seed
 ```
 
-Local Supabase stack:
+Database tests run against Supabase Cloud through a pure-Node pgTAP runner (`scripts/run-db-tests.mjs` using `pg`):
 
 ```bash
-npm run db:start
-npm run db:reset
-npm run db:seed
-npm run test:db
+npm run test:db   # prefers DIRECT_URL, falls back to DATABASE_URL; no Docker/local stack
 ```
 
-`db:reset` is destructive to local data only.
+The runner prefers `DIRECT_URL` (direct port-5432 session connection) and falls back to `DATABASE_URL`, warning if the chosen URL looks like a pooler (port 6543 or pooler host). Before connecting it validates every test file (must contain `BEGIN`, end with `ROLLBACK;`, no `COMMIT` or `ROLLBACK TO` outside comments). TAP evaluation requires a `1..N` plan, `ok` count equal to the plan, zero failures, and non-empty TAP output; statement/lock/query timeouts default to 60s/15s/90s and are env-overridable.
+
+The runner requires migrations to be applied and the pgTAP extension to exist (`0001` installs it into `extensions`; the runner auto-creates it if absent). Both `DIRECT_URL` and `DATABASE_URL` are currently empty, so the Node runner is not yet run against cloud; it is not run automatically by CI. On 2026-12-18 migrations `0001`–`0011` were applied to Supabase Cloud via Supabase MCP, pgTAP `0001`–`0005` (71 assertions) passed via MCP, and `0006` (6 cases) passed an equivalent transactional probe. No Docker or local Supabase stack is used; database scripts are cloud-only.
 
 ### 5.5 Authentication Behavior
 
@@ -235,8 +237,8 @@ Operational notes:
 
 - `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed to the browser.
 - Vercel functions are stateless; static mode resets on cold start.
-- The public repository excludes `.github/`; Vercel Git integration is the recommended deployment path.
-- If GitHub Actions are restored, add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` as repository secrets.
+- `.github/workflows/ci.yml` is tracked and runs typecheck, tests, and build on push and pull requests to `master`.
+- A `deploy` job inside the same `ci.yml` is skipped unless `vars.VERCEL_ENABLED == 'true'` and the `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` secrets are configured; there is no separate `deploy.yml`.
 
 ---
 
@@ -245,12 +247,12 @@ Operational notes:
 | Symptom | Cause | Resolution |
 |---------|-------|------------|
 | `AUTH_SECRET` missing or rejected | Production static mode without a valid secret | Set a random value of at least 32 characters |
-| Missing Supabase URL or key | `DATA_SOURCE=supabase` without configuration | Add the URL and anon key, or switch to `static` |
+| Missing Supabase URL or key | `DATA_SOURCE=supabase` without configuration | Add the URL and publishable key (legacy anon alias accepted), or switch to `static` |
 | Missing service-role key | Supabase mode requires privileged outbox/seeding access | Set `SUPABASE_SERVICE_ROLE_KEY` |
 | `SLOT_TAKEN` on booking | Slot already booked or availability exhausted | Select another slot or review the doctor schedule |
 | Empty RLS result | Missing profile or incorrect role | Run `db:seed`; verify `profiles.role` |
 | `permission denied for table appointments` | Direct client write attempted | Use the booking action or RPC |
-| `db:push` fails | Project not linked or wrong reference | Run `npx supabase link --project-ref <ref>` |
+| `db:push` fails | Project not linked or wrong reference | Run `npx --yes supabase@3.7.0 login` then `npm run db:link` |
 | `db:seed` fails on auth users | Missing service-role key | Set `SUPABASE_SERVICE_ROLE_KEY` |
 | Tests fail on `server-only` | Tests executed outside Vitest | Use `npm run test:run` |
 | Build cannot fetch fonts | Obsolete | Fonts are self-hosted in `app/fonts/` |
@@ -261,7 +263,7 @@ Operational notes:
 
 - Never commit `.env`, `.env.local`, or any real key.
 - Never expose `SUPABASE_SERVICE_ROLE_KEY` to the browser or prefix it with `NEXT_PUBLIC_`.
-- The anon key is public by design only because RLS protects the data.
+- The publishable key (and the legacy anon-key alias) is public by design only because RLS protects the data.
 - Rotate any key that has been committed or shared.
 - Do not publish requirement documents containing personal or academic identifiers.
 - Keep internal agent, specification, and planning files outside the public repository.
@@ -294,12 +296,13 @@ Expected result: the build succeeds and all tests pass in static mode without pr
 - `scripts/`
 - `package.json`, `package-lock.json`, `tsconfig.json`, `postcss.config.mjs`, `vitest.config.ts`, `components.json`, `middleware.ts`
 - `.env.example`, `.gitignore`, `README.md`
+- `.github/workflows/ci.yml`
 - `TESTING.md`, `INSTALLATION.md`, `DESIGN-PATTERNS.md`
 
 ### 11.2 Ignored Content
 
 - `.env`, `.env.*`
-- `.agents/`, `.agent/`, `.opencode/`, `.codegraph/`, `openspec/`, `.github/`
+- `.agents/`, `.agent/`, `.opencode/`, `.codegraph/`, `openspec/`
 - `info/`, `docs/`, `PIPELINE.md`, `opencode.json`
 - `.supabase/`, `supabase/.temp/`, `supabase/.branches/`
 - `node_modules/`, `.next/`, coverage output, logs
