@@ -182,7 +182,7 @@ describe("env: Supabase publishable key naming", () => {
 });
 
 describe("env: GEMINI_MODEL defaulting (H1)", () => {
-  const DEFAULT_MODEL = "gemini-2.0-flash";
+  const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 
   it("falls back to the default when GEMINI_MODEL is empty", async () => {
     const mod = await loadEnv({

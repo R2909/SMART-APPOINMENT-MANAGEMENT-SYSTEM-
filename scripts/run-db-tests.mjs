@@ -188,7 +188,7 @@ export function resolveConnectionConfig(env = process.env) {
       connectionString: undefined,
       warnings: [],
       error:
-        "DIRECT_URL / DATABASE_URL are not set or are empty. Add the Supabase Cloud direct Postgres URL (DIRECT_URL preferred) to .env.local (see .env.example). Connection values are never printed.",
+        "DIRECT_URL / DATABASE_URL are not set or are empty. Add the Supabase Cloud direct Postgres URL (DIRECT_URL preferred) to .env.local (see README Environment Variables). Connection values are never printed.",
     };
   }
 

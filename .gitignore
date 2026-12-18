@@ -1,6 +1,6 @@
 # =============================================================================
 # Smart Appointments — public repository ignore rules
-# Keep only application code, tests, public docs, and config templates.
+# Keep only application code, tests, and public docs.
 # Everything related to agents, specs, internal planning, and secrets stays local.
 # =============================================================================
 
@@ -18,7 +18,6 @@ next-env.d.ts
 # --- environment / secrets ---------------------------------------------------
 .env
 .env.*
-!.env.example
 
 # --- Supabase local state (migrations and app clients stay tracked) ----------
 .supabase/

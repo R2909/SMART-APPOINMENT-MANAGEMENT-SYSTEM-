@@ -307,7 +307,7 @@ Thresholds are enforced by `npm run test:coverage` and passed. Coverage is delib
 
 ```bash
 npm ci
-cp .env.example .env.local
+touch .env.local
 # Set AUTH_SECRET
 npm run verify
 ```

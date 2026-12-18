@@ -10,7 +10,7 @@ A mental-health hospital appointment platform built with **Next.js 15 App Router
 
 ```bash
 npm ci
-cp .env.example .env.local
+touch .env.local
 # Fill in the required variables (see Environment Variables)
 npm run dev
 ```
@@ -70,7 +70,7 @@ The active adapter is selected in `lib/container.ts`; services and design patter
 - Supabase mode adds an exclusion constraint, transactional RPCs, and Row Level Security.
 - In-person and online sessions; optional practitioner gender preference.
 - Primary clinic timezone `Asia/Riyadh` with a secondary `Europe/Istanbul` display.
-- Gemini-only AI assistant with guardrails: emergency escalation, diagnosis refusal, PII redaction (including truncated phone prefixes), signed HMAC question-budget cookie (`AUTH_SECRET`), conversation limits, catalog-grounded prompts, output verification, and a deterministic unavailable fallback when no key is configured. Guardrail safety replies do not consume the question budget.
+- Gemini-only AI assistant (default model `gemini-3.1-flash-lite`, configurable via `GEMINI_MODEL`) with guardrails: emergency escalation, diagnosis refusal, PII redaction (including truncated phone prefixes), signed HMAC question-budget cookie (`AUTH_SECRET`), conversation limits, catalog-grounded prompts, output verification, and a deterministic unavailable fallback when no key is configured. Guardrail safety replies do not consume the question budget.
 - Simulated email/SMS notifications and an admin outbox.
 - Admin bulk approve/reject of pending appointments with per-item outcomes (partial success; one failed item does not abort the batch).
 - Admin CSV reports for appointments and the notification outbox: UTF-8 with BOM, CSV formula-injection guard, inclusive clinic-date range (`from`/`to`), admin-only.
@@ -103,7 +103,7 @@ Full documentation: [`DESIGN-PATTERNS.md`](./DESIGN-PATTERNS.md).
 
 ## Environment Variables
 
-Use `.env.example` as the template. Never commit real values.
+Configure these variables in `.env.local` (git-ignored). Never commit real values.
 
 | Variable | Scope | Description |
 |----------|-------|-------------|
@@ -122,7 +122,7 @@ Use `.env.example` as the template. Never commit real values.
 | `SECONDARY_TIMEZONE` | server | Default `Europe/Istanbul` |
 | `CANCELLATION_CUTOFF_HOURS` | server | Default `24` |
 | `LEAD_TIME_HOURS` | server | Default `2` |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | Optional Gemini AI provider (Gemini only); without a key the assistant returns a deterministic unavailable reply |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | server | Optional Gemini AI provider (Gemini only; default model `gemini-3.1-flash-lite`); without a key the assistant returns a deterministic unavailable reply |
 
 Supabase is **Supabase Cloud only** — there is no Docker or local Supabase stack. The publishable key (or legacy anon alias) is public by design because RLS protects the data; the service-role key is server-only.
 
@@ -136,7 +136,7 @@ All database commands target a hosted Supabase Cloud project; no Docker or local
 - The project has 11 public tables with RLS enabled and a seeded catalog (6 doctors, 8 services, 5 departments, 30 availability rules, 1 clinic setting).
 - pgTAP suites cover 6 files / 77 assertions. On 2026-12-18, `0001`–`0005` (71 assertions) passed via Supabase MCP and `0006` (6 cases) passed an equivalent transactional probe.
 - `npm run test:db` runs `scripts/run-db-tests.mjs`, a pure-Node `pg` runner (not the Supabase CLI container runner). It prefers `DIRECT_URL` (direct port-5432 session connection) and falls back to `DATABASE_URL`, warning if the chosen URL looks like a pooler. It validates each SQL test file (`BEGIN`, trailing `ROLLBACK;`, rejects `COMMIT`/`ROLLBACK TO` outside comments), enforces a TAP `1..N` plan with matching `ok` count and zero failures, and uses default timeouts of 60s statement / 15s lock / 90s query (env-overridable).
-- The Node runner requires migrations to be applied and the pgTAP extension to exist (migration `0001` installs it; the runner auto-creates it if absent). `DIRECT_URL` and `DATABASE_URL` are empty in `.env.example`, so the Node runner is not yet used against cloud. CI does not run the database suite automatically.
+- The Node runner requires migrations to be applied and the pgTAP extension to exist (migration `0001` installs it; the runner auto-creates it if absent). `DIRECT_URL` and `DATABASE_URL` are optional and empty by default, so the Node runner is not yet used against cloud. CI does not run the database suite automatically.
 
 Cloud commands:
 
@@ -213,7 +213,7 @@ npm run test:db          # pgTAP tests via pure-Node pg runner against Supabase 
 
 ## Public Repository Policy
 
-This repository is public and contains **application code, tests, configuration templates, and public documentation only**. The following remain local and are git-ignored:
+This repository is public and contains **application code, tests, and public documentation only**. The following remain local and are git-ignored:
 
 - `.env`, `.env.*`
 - `.agents/`, `.opencode/`, `.codegraph/`, `openspec/`, `opencode.json`
