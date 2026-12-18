@@ -105,6 +105,20 @@ export const rejectAppointmentSchema = z.object({
   reason: z.string().trim().max(300, "السبب طويل جدًا.").optional(),
 });
 
+export const bulkReviewAppointmentsSchema = z.object({
+  appointmentIds: z
+    .array(z.string().trim().min(1, "معرّف الموعد مطلوب."))
+    .min(1, "اختر موعدًا واحدًا على الأقل.")
+    .max(50, "يمكن مراجعة 50 موعدًا كحد أقصى.")
+    .transform((ids) => [...new Set(ids)]),
+  decision: z.enum(["approve", "reject"]),
+  reason: z.string().trim().max(300, "السبب طويل جدًا.").optional(),
+});
+
+export type BulkReviewAppointmentsInput = z.infer<
+  typeof bulkReviewAppointmentsSchema
+>;
+
 export const rescheduleAppointmentSchema = z.object({
   appointmentId: z.string().trim().min(1),
   startAt: z.string().trim().min(1, "اختر الوقت الجديد."),

@@ -1,35 +1,21 @@
 import "server-only";
 
-import { env } from "@/lib/config/env";
-import {
-  createAppointmentEventBus,
-  type AppointmentEventBus,
-} from "@/lib/events";
+import type { AppointmentEventBus } from "@/lib/events";
 import type { Repositories } from "@/lib/repositories/ports";
-import { createStaticRepositories } from "@/lib/repositories/static";
-import { createSupabaseRepositories } from "@/lib/repositories/supabase";
+import { getAppRuntime } from "@/lib/runtime/app-runtime";
 
 /**
- * Composition root.
+ * Composition root facade.
  *
- * Selects the repository adapter from `DATA_SOURCE` and memoizes the result.
- * The static adapters are stateless facades over the process-wide demo store,
- * so a module-level singleton is safe. Never import this from a Client
- * Component.
+ * Delegates to the process-wide `AppRuntime` singleton (GoF Singleton), which
+ * selects the repository adapter from `DATA_SOURCE` and memoizes the adapter
+ * set plus the appointment event bus. The static adapters are stateless
+ * facades over the process-wide demo store, so a process-level singleton is
+ * safe. Never import this from a Client Component.
  */
-let repositories: Repositories | undefined;
-
 export function getRepositories(): Repositories {
-  if (!repositories) {
-    repositories =
-      env.DATA_SOURCE === "supabase"
-        ? createSupabaseRepositories()
-        : createStaticRepositories();
-  }
-  return repositories;
+  return getAppRuntime().getRepositories();
 }
-
-let eventBus: AppointmentEventBus | undefined;
 
 /**
  * Composition root for appointment side effects.
@@ -39,19 +25,10 @@ let eventBus: AppointmentEventBus | undefined;
  * mode registers both the audit and notification observers.
  */
 export function getAppointmentEventBus(): AppointmentEventBus {
-  if (!eventBus) {
-    const repos = getRepositories();
-    eventBus = createAppointmentEventBus({
-      audit: repos.audit,
-      notifications: repos.notifications,
-      includeAudit: env.DATA_SOURCE !== "supabase",
-    });
-  }
-  return eventBus;
+  return getAppRuntime().getAppointmentEventBus();
 }
 
 /** Test/demo helper: drop the memoized adapter set. */
 export function resetContainer(): void {
-  repositories = undefined;
-  eventBus = undefined;
+  getAppRuntime().reset();
 }

@@ -4,27 +4,9 @@ import { CalendarHeart } from "lucide-react";
 import { BookingWizard } from "@/components/booking/booking-wizard";
 import { PageHeader } from "@/components/page-header";
 import { getSession } from "@/lib/auth/session";
-import {
-  listDoctorServiceLinks,
-  listDoctors,
-  listServices,
-} from "@/lib/services/catalog";
-import {
-  localizeDepartmentName,
-  localizeDoctor,
-  localizeService,
-} from "@/lib/i18n/data";
+import { getBookingWizardData } from "@/lib/facades/booking-flow.facade";
 import { getI18n } from "@/lib/i18n/server";
 import { buildPageMetadata } from "@/lib/seo";
-import {
-  CLINIC_TIMEZONE,
-  addDaysKey,
-  clinicDateToUtc,
-  formatDateAr,
-  formatShortDate,
-  intlLocale,
-  todayKey,
-} from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -55,33 +37,7 @@ export default async function BookPage({
   const params = await searchParams;
   const user = await getSession();
   const { locale, t } = await getI18n();
-  const services = (await listServices()).map((service) =>
-    localizeService(service, locale),
-  );
-  const doctors = (await listDoctors()).map((doctor) => ({
-    ...localizeDoctor(doctor, locale),
-    departmentName: localizeDepartmentName(doctor.departmentId, locale),
-  }));
-  const links = await listDoctorServiceLinks();
-
-  const today = todayKey();
-  const days = Array.from({ length: 14 }, (_, index) => {
-    const date = addDaysKey(today, index);
-    const iso = clinicDateToUtc(date).toISOString();
-    return {
-      date,
-      label: formatDateAr(
-        iso,
-        { weekday: "long", day: "numeric", month: "long" },
-        locale,
-      ),
-      short: formatShortDate(iso, locale),
-      weekday: new Intl.DateTimeFormat(intlLocale(locale), {
-        timeZone: CLINIC_TIMEZONE,
-        weekday: "long",
-      }).format(new Date(iso)),
-    };
-  });
+  const { services, doctors, links, days } = await getBookingWizardData(locale);
 
   return (
     <div className="container-page py-10">

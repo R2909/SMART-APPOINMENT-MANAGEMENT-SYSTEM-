@@ -677,6 +677,61 @@ export const messages: Record<string, Translation> = {
     tr: "Karar için kısa ve isteğe bağlı bir neden yazın.",
   },
   "تأكيد الرفض": { en: "Confirm rejection", tr: "Reddi onayla" },
+  "اعتماد الكل": { en: "Approve all", tr: "Tümünü onayla" },
+  "رفض الكل": { en: "Reject all", tr: "Tümünü reddet" },
+  "تأكيد اعتماد الطلبات المعلقة": {
+    en: "Confirm approving pending requests",
+    tr: "Bekleyen talepleri onaylamayı doğrula",
+  },
+  "تأكيد رفض الطلبات المعلقة": {
+    en: "Confirm rejecting pending requests",
+    tr: "Bekleyen talepleri reddetmeyi doğrula",
+  },
+  "سيتم اعتماد {n} طلبًا معلقًا.": {
+    en: "{n} pending request(s) will be approved.",
+    tr: "{n} bekleyen talep onaylanacak.",
+  },
+  "سيتم رفض {n} طلبًا معلقًا.": {
+    en: "{n} pending request(s) will be rejected.",
+    tr: "{n} bekleyen talep reddedilecek.",
+  },
+  "تم تنفيذ الإجراء": { en: "Action completed", tr: "İşlem tamamlandı" },
+  "تم اعتماد {ok} وفشل {failed}.": {
+    en: "Approved {ok}, failed {failed}.",
+    tr: "{ok} onaylandı, {failed} başarısız.",
+  },
+  "تم رفض {ok} وفشل {failed}.": {
+    en: "Rejected {ok}, failed {failed}.",
+    tr: "{ok} reddedildi, {failed} başarısız.",
+  },
+  "إلغاء": { en: "Cancel", tr: "İptal" },
+  "التقارير": { en: "Reports", tr: "Raporlar" },
+  "تقرير المواعيد": { en: "Appointments report", tr: "Randevu raporu" },
+  "تقرير صندوق الصادر": {
+    en: "Outbox report",
+    tr: "Giden kutusu raporu",
+  },
+  "نزّل تقارير CSV للمواعيد وصندوق الصادر ضمن نطاق تاريخي. متاحة للإدارة فقط.":
+    {
+      en: "Download CSV reports for appointments and outbox within a date range. Admin only.",
+      tr: "Randevular ve giden kutusu için tarih aralığında CSV raporları indirin. Yalnızca yöneticiler.",
+    },
+  "تصدير المواعيد ضمن نطاق التاريخ المحدد بصيغة CSV.": {
+    en: "Export appointments within the selected date range as CSV.",
+    tr: "Randevuları seçilen tarih aralığında CSV olarak dışa aktarın.",
+  },
+  "تصدير الإشعارات الصادرة ضمن نطاق التاريخ المحدد بصيغة CSV.": {
+    en: "Export outbox notifications within the selected date range as CSV.",
+    tr: "Giden kutusu bildirimlerini seçilen tarih aralığında CSV olarak dışa aktarın.",
+  },
+  "من تاريخ": { en: "From date", tr: "Başlangıç tarihi" },
+  "إلى تاريخ": { en: "To date", tr: "Bitiş tarihi" },
+  "تنزيل CSV": { en: "Download CSV", tr: "CSV indir" },
+  "يشمل النطاق تاريخي البداية والنهاية (شاملًا)، بتوقيت المركز. إن تُرك الحقلان فارغين يُستخدم آخر 30 يومًا. ملفات CSV بترميز UTF-8 ومتاحة للإدارة فقط.":
+    {
+      en: "The range includes both the start and end dates (inclusive), in clinic time. Leave both fields empty to use the last 30 days. CSV files are UTF-8 encoded and available to admins only.",
+      tr: "Aralık, başlangıç ve bitiş tarihlerini (dahil) klinik saat dilimine göre kapsar. İki alanı da boş bırakırsanız son 30 gün kullanılır. CSV dosyaları UTF-8 kodludur ve yalnızca yöneticilere açıktır.",
+    },
   "تفاصيل": { en: "Details", tr: "Ayrıntılar" },
   "إدارة المواعيد": { en: "Manage appointments", tr: "Randevuları yönet" },
   "راجع الطلبات، وافق أو ارفض، وتابع حالة كل موعد.": {

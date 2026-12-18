@@ -14,7 +14,7 @@ import { JsonLd } from "@/components/json-ld";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getAvailability } from "@/lib/services/availability";
+import { getDoctorBookingContext } from "@/lib/facades/booking-flow.facade";
 import { getDoctorPublicDetails } from "@/lib/services/queries";
 import { localizeSessionType } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
@@ -22,7 +22,6 @@ import { absoluteUrl, buildPageMetadata } from "@/lib/seo";
 import {
   clinicDateToUtc,
   formatDateAr,
-  todayKey,
 } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -50,12 +49,9 @@ export async function generateMetadata({
 export default async function DoctorPage({ params }: { params: Params }) {
   const { id } = await params;
   const { locale, t } = await getI18n();
-  const doctor = await getDoctorPublicDetails(id, locale);
+  const doctor = await getDoctorBookingContext(id, locale);
   if (!doctor) notFound();
-  const primaryService = doctor.services[0];
-  const availability = primaryService
-    ? await getAvailability(doctor.id, primaryService.id, todayKey(), 10)
-    : [];
+  const { primaryService, availability } = doctor;
 
   const jsonLd = {
     "@context": "https://schema.org",

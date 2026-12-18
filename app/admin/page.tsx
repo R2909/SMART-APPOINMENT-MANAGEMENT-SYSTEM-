@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { AdminAppointmentActions } from "@/components/admin/admin-appointment-actions";
+import { BulkPendingActions } from "@/components/admin/bulk-pending-actions";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -68,13 +69,20 @@ export default async function AdminDashboardPage() {
 
       <Card className="mb-4">
         <CardContent className="pt-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-bold">
-              {t("طلبات بانتظار الموافقة")}
-            </h2>
-            <span className="rounded-full bg-warning/10 px-2 py-1 text-xs font-semibold text-warning">
-              {pending.length}
-            </span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold">
+                {t("طلبات بانتظار الموافقة")}
+              </h2>
+              <span className="rounded-full bg-warning/10 px-2 py-1 text-xs font-semibold text-warning">
+                {pending.length}
+              </span>
+            </div>
+            {pending.length > 0 ? (
+              <BulkPendingActions
+                appointmentIds={pending.map((appointment) => appointment.id)}
+              />
+            ) : null}
           </div>
           {pending.length === 0 ? (
             <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">

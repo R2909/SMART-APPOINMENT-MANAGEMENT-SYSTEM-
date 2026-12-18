@@ -10,6 +10,7 @@ export async function AdminNav() {
     { href: "/admin/doctors", label: t("الأطباء") },
     { href: "/admin/services", label: t("الخدمات") },
     { href: "/admin/outbox", label: t("صندوق الصادر") },
+    { href: "/admin/reports", label: t("التقارير") },
     { href: "/admin/users", label: t("المستخدمون") },
   ];
 
