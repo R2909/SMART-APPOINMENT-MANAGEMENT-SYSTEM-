@@ -4,6 +4,7 @@ import {
   CalendarCheck2,
   CalendarClock,
   Clock3,
+  Inbox,
   UsersRound,
 } from "lucide-react";
 
@@ -15,6 +16,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { requirePageRole } from "@/lib/auth/guards";
 import { getDoctor } from "@/lib/services/catalog";
+import {
+  getUpcomingDoctorAppointments,
+  sortDoctorAppointmentsAsc,
+} from "@/lib/services/doctor-appointments";
 import {
   getDoctorAppointments,
   getTodayDoctorAppointments,
@@ -40,12 +45,15 @@ export default async function DoctorDashboardPage() {
   if (!user.doctorId) return <DoctorBlockedState />;
   const rawDoctor = await getDoctor(user.doctorId);
   const doctor = rawDoctor ? localizeDoctor(rawDoctor, locale) : undefined;
-  const today = await getTodayDoctorAppointments(user.doctorId, locale);
-  const all = await getDoctorAppointments(user.doctorId, locale);
-  const upcoming = all.filter(
-    (appointment) =>
-      new Date(appointment.startAt) > new Date() &&
-      appointment.status !== "cancelled",
+  const [today, all] = await Promise.all([
+    getTodayDoctorAppointments(user.doctorId, locale),
+    getDoctorAppointments(user.doctorId, locale),
+  ]);
+  // One shared definition of "upcoming" (#12 / D7), used by the KPI, the
+  // pending queue and /doctor/appointments.
+  const upcoming = getUpcomingDoctorAppointments(all);
+  const pending = sortDoctorAppointmentsAsc(
+    all.filter((appointment) => appointment.status === "pending"),
   );
   const uniquePatients = new Set(all.map((appointment) => appointment.patientId))
     .size;
@@ -75,70 +83,149 @@ export default async function DoctorDashboardPage() {
           value={upcoming.length}
         />
         <Stat icon={UsersRound} label={t("مراجعون")} value={uniquePatients} />
-        <Stat
-          icon={Clock3}
-          label={t("بانتظار الموافقة")}
-          value={all.filter((item) => item.status === "pending").length}
-        />
+        <Stat icon={Clock3} label={t("بانتظار الموافقة")} value={pending.length} />
       </div>
 
-      <Card>
-        <CardContent className="pt-5">
-          <h2 className="mb-4 text-lg font-bold">{t("جدول اليوم")}</h2>
-          {today.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              {t("لا توجد مواعيد اليوم.")}
-            </p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {today.map((appointment) => (
-                <li
-                  key={appointment.id}
-                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-16 shrink-0 text-center">
-                      <p className="text-sm font-bold">
-                        {formatTime(appointment.startAt)}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {formatDateAr(
-                          appointment.startAt,
-                          { weekday: "short" },
-                          locale,
-                        )}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {appointment.patientName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {localizeServiceName(appointment.serviceId, locale)} ·{" "}
-                        {localizeSessionType(locale, appointment.sessionType)}
-                      </p>
-                      <div className="mt-1">
-                        <StatusBadge status={appointment.status} />
+      <div className="space-y-6">
+        <Card>
+          <CardContent className="pt-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-bold">
+                <Inbox className="size-5 text-primary" aria-hidden="true" />
+                {t("طلبات بانتظار الموافقة")}
+                {pending.length > 0 ? (
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                    {pending.length}
+                  </span>
+                ) : null}
+              </h2>
+              {pending.length > 0 ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/doctor/appointments?status=pending">
+                    {t("عرض الطلبات")}
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+            {pending.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                {t("لا توجد طلبات معلّقة. كل شيء تحت السيطرة.")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {pending.slice(0, 5).map((appointment) => (
+                  <li
+                    key={appointment.id}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-20 shrink-0 text-start">
+                        <p className="text-xs font-semibold">
+                          {formatDateAr(
+                            appointment.startAt,
+                            { weekday: "short", day: "numeric", month: "short" },
+                            locale,
+                          )}
+                        </p>
+                        <p className="text-sm font-bold">
+                          {formatTime(appointment.startAt)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold">
+                          {appointment.patientName}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {localizeServiceName(appointment.serviceId, locale)} ·{" "}
+                          {localizeSessionType(locale, appointment.sessionType)}
+                        </p>
+                        <div className="mt-1">
+                          <StatusBadge status={appointment.status} />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <DoctorAppointmentActions
-                      appointmentId={appointment.id}
-                      status={appointment.status}
-                    />
                     <Button asChild size="sm" variant="ghost">
                       <Link href={`/appointments/${appointment.id}`}>
                         {t("تفاصيل")}
                       </Link>
                     </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pending.length > 5 ? (
+              <p className="pt-3 text-center text-xs text-muted-foreground">
+                {t("و{n} طلبًا آخر", { n: pending.length - 5 })}
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-5">
+            <h2 className="mb-4 text-lg font-bold">{t("جدول اليوم")}</h2>
+            {today.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                {t("لا توجد مواعيد اليوم.")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {today.map((appointment) => (
+                  <li
+                    key={appointment.id}
+                    className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-16 shrink-0 text-center">
+                        <p className="text-sm font-bold">
+                          {formatTime(appointment.startAt)}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {formatDateAr(
+                            appointment.startAt,
+                            { weekday: "short" },
+                            locale,
+                          )}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold">
+                          {appointment.patientName}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {localizeServiceName(
+                            appointment.serviceId,
+                            locale,
+                          )}{" "}
+                          ·{" "}
+                          {localizeSessionType(
+                            locale,
+                            appointment.sessionType,
+                          )}
+                        </p>
+                        <div className="mt-1">
+                          <StatusBadge status={appointment.status} />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <DoctorAppointmentActions
+                        appointmentId={appointment.id}
+                        status={appointment.status}
+                      />
+                      <Button asChild size="sm" variant="ghost">
+                        <Link href={`/appointments/${appointment.id}`}>
+                          {t("تفاصيل")}
+                        </Link>
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

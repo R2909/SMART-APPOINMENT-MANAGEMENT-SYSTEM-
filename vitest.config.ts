@@ -10,6 +10,15 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    // Issue #44: the default worker count spawned forks for every test file on
+    // an 8-core/8GB machine (~34s startup each), starving the run to 48
+    // minutes and timing out three tests with no assertion failures. Cap the
+    // pool and give integration/DOM tests realistic timeouts without weakening
+    // isolation (several suites stub process.env and module singletons).
+    pool: "forks",
+    maxWorkers: 4,
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

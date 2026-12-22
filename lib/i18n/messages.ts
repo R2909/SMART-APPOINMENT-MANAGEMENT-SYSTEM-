@@ -978,6 +978,32 @@ export const messages: Record<string, Translation> = {
   "بتوقيت تركيا": { en: "Turkey time", tr: "Türkiye saati" },
   "بتوقيت مكة المكرمة": { en: "Mecca time", tr: "Mekke saati" },
 
+  // Doctor appointments filters/pagination (#12)
+  "تطبيق": { en: "Apply", tr: "Uygula" },
+  "مسح الفلاتر": { en: "Clear filters", tr: "Filtreleri temizle" },
+  "تصفية حسب الحالة": { en: "Filter by status", tr: "Duruma göre filtrele" },
+  "لا توجد مواعيد مطابقة": {
+    en: "No matching appointments",
+    tr: "Eşleşen randevu yok",
+  },
+  "جرّب تغيير الحالة أو نطاق التاريخ لعرض مواعيد أخرى.": {
+    en: "Try another status or date range to see more appointments.",
+    tr: "Daha fazla randevu görmek için başka bir durum veya tarih aralığı deneyin.",
+  },
+  "عرض {from}–{to} من {total}": {
+    en: "Showing {from}–{to} of {total}",
+    tr: "{total} kayıttan {from}–{to} arası gösteriliyor",
+  },
+  "صفحة {page} من {totalPages}": {
+    en: "Page {page} of {totalPages}",
+    tr: "Sayfa {page} / {totalPages}",
+  },
+  "عرض الطلبات": { en: "View requests", tr: "Talepleri gör" },
+  "و{n} طلبًا آخر": {
+    en: "and {n} more request(s)",
+    tr: "ve {n} talep daha",
+  },
+
   // Errors by code
   "INVALID_INPUT": {
     en: "Some fields are invalid. Please review your data.",

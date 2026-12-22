@@ -75,15 +75,15 @@ function input(slot: TimeSlot): CreateAppointmentInput {
   };
 }
 
-async function createBooked() {
-  const slot = await findSlot();
+async function createBooked(minHoursAhead = 3) {
+  const slot = await findSlot(minHoursAhead);
   const result = await createAppointment(input(slot), patient);
   if (!result.ok) throw new Error(`booking failed: ${result.error.code}`);
   return result.data;
 }
 
-async function createConfirmed() {
-  const appointment = await createBooked();
+async function createConfirmed(minHoursAhead = 3) {
+  const appointment = await createBooked(minHoursAhead);
   const approved = await approveAppointment(appointment.id, admin);
   if (!approved.ok) throw new Error(`approval failed: ${approved.error.code}`);
   return approved.data;
@@ -201,8 +201,12 @@ describe("booking lifecycle", () => {
   });
 
   it("returns a confirmed appointment to pending when the patient reschedules it", async () => {
-    const appointment = await createConfirmed();
-    const target = await findSlot();
+    // Patient reschedules are subject to the 24h cutoff, so both the booked
+    // appointment and the target must be >25h ahead; `findSlot()` (3h) made
+    // this test fail when the next clinic day was less than 24h away
+    // (observed 2026-12-22 21:35 Riyadh).
+    const appointment = await createConfirmed(25);
+    const target = await findSlot(25);
 
     const result = await rescheduleAppointment(
       appointment.id,
