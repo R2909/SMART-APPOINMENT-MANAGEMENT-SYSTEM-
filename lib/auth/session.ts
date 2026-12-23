@@ -49,6 +49,10 @@ function payloadToSession(payload: Record<string, unknown>): SessionUser | null 
   const isGuest = payload.isGuest === true;
   const doctorId =
     typeof payload.doctorId === "string" ? payload.doctorId : undefined;
+  const sessionVersion =
+    typeof payload.sv === "number" && Number.isFinite(payload.sv)
+      ? payload.sv
+      : 0;
 
   if (!id || !name || !isRole(role)) return null;
 
@@ -59,6 +63,7 @@ function payloadToSession(payload: Record<string, unknown>): SessionUser | null 
     role,
     isGuest,
     ...(doctorId ? { doctorId } : {}),
+    sessionVersion,
   };
 }
 
@@ -82,7 +87,35 @@ export async function getSession(): Promise<SessionUser | null> {
     const { payload } = await jwtVerify(token, getSecretKey(), {
       algorithms: ["HS256"],
     });
-    return payloadToSession(payload as Record<string, unknown>);
+    const session = payloadToSession(payload as Record<string, unknown>);
+    if (!session) return null;
+
+    // Static-mode revocation: a disabled account or a bumped `sessionVersion`
+    // (sign-out-all) invalidates previously issued cookies. Guest ids are not
+    // in the users store, so they keep the verified token session.
+    try {
+      const { getRepositories } = await import("@/lib/container");
+      const account = await getRepositories().users.findById(session.id);
+      if (account) {
+        if (account.disabled) return null;
+        if ((account.sessionVersion ?? 0) !== (session.sessionVersion ?? 0)) {
+          return null;
+        }
+        return {
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          role: account.role,
+          isGuest: account.isGuest,
+          ...(account.doctorId ? { doctorId: account.doctorId } : {}),
+          ...(account.phone ? { phone: account.phone } : {}),
+          sessionVersion: account.sessionVersion ?? 0,
+        };
+      }
+    } catch {
+      // The token itself is still valid; continue with its claims.
+    }
+    return session;
   } catch {
     return null;
   }
@@ -117,6 +150,7 @@ export async function setSessionCookie(user: SessionUser): Promise<void> {
     role: user.role,
     isGuest: user.isGuest,
     ...(user.doctorId ? { doctorId: user.doctorId } : {}),
+    sv: user.sessionVersion ?? 0,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)

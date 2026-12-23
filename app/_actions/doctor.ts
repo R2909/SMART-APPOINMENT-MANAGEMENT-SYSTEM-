@@ -10,9 +10,12 @@ import {
   type UpdateScheduleInput,
   type UpdateScheduleResult,
 } from "@/lib/services/schedule";
+import { updateDoctorProfile } from "@/lib/services/doctor-profile";
 import {
   appointmentIdInputSchema,
   updateAvailabilitySchema,
+  updateDoctorProfileSchema,
+  type UpdateDoctorProfileInput,
 } from "@/lib/validation/schemas";
 import { parseAction } from "@/lib/validation/action";
 
@@ -41,6 +44,24 @@ export async function updateAvailabilityAction(
   revalidatePath("/doctor");
   revalidatePath("/book");
   revalidatePath("/admin");
+  return result;
+}
+
+export async function updateDoctorProfileAction(
+  input: UpdateDoctorProfileInput,
+) {
+  const user = await getSession();
+  if (!user) return fail("UNAUTHENTICATED", "يجب تسجيل الدخول.");
+
+  const parsed = parseAction(updateDoctorProfileSchema, input);
+  if (!parsed.ok) return parsed.result;
+
+  const result = await updateDoctorProfile(user, parsed.data);
+  if (!result.ok) return result;
+  revalidatePath("/doctor/profile");
+  revalidatePath("/doctor");
+  revalidatePath("/doctors");
+  if (user.doctorId) revalidatePath(`/doctors/${user.doctorId}`);
   return result;
 }
 

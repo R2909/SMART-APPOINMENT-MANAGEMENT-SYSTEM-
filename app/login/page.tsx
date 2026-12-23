@@ -39,6 +39,14 @@ export default async function LoginPage() {
             </p>
           </div>
           <LoginForm />
+          <p className="text-center text-sm">
+            <Link
+              href="/login/reset"
+              className="font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              {t("نسيت كلمة المرور؟")}
+            </Link>
+          </p>
           {guestEnabled ? (
             <form action={guestLoginAction}>
               <Button type="submit" variant="outline" className="w-full">

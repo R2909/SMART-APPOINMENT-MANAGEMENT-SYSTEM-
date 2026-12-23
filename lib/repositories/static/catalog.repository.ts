@@ -128,5 +128,19 @@ export function createStaticCatalogRepository(): CatalogRepository {
       service.isActive = isActive;
       return service;
     },
+
+    async updateDoctorProfile(
+      doctorId,
+      patch,
+    ): Promise<Doctor | undefined> {
+      const doctor = getStore().doctors.find((item) => item.id === doctorId);
+      if (!doctor) return undefined;
+      doctor.name = patch.name;
+      doctor.title = patch.title;
+      doctor.bio = patch.bio;
+      doctor.languages = [...patch.languages];
+      doctor.sessionTypes = [...patch.sessionTypes];
+      return doctor;
+    },
   };
 }

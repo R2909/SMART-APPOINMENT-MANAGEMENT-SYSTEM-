@@ -2,9 +2,11 @@ import type { ZodType } from "zod";
 
 import { fail, type ActionResult } from "@/lib/contracts/action-result";
 
+export type ActionFailure = Extract<ActionResult<never>, { ok: false }>;
+
 export type ParsedAction<T> =
   | { ok: true; data: T }
-  | { ok: false; result: ActionResult<never> };
+  | { ok: false; result: ActionFailure };
 
 /**
  * Validates controller input with a Zod schema and maps issues to the
@@ -27,6 +29,6 @@ export function parseAction<T>(
   }
   return {
     ok: false,
-    result: fail("INVALID_INPUT", message, fieldErrors),
+    result: fail("INVALID_INPUT", message, fieldErrors) as ActionFailure,
   };
 }

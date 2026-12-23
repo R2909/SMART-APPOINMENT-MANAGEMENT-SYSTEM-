@@ -50,6 +50,75 @@ export const loginSchema = z.object({
   password: z.string().min(1, "أدخل كلمة المرور."),
 });
 
+export const requestPasswordResetSchema = z.object({
+  email: emailField,
+});
+
+export const confirmPasswordResetSchema = z
+  .object({
+    token: z.string().trim().optional(),
+    password: z
+      .string()
+      .min(6, "كلمة المرور يجب ألا تقل عن 6 أحرف.")
+      .max(128, "كلمة المرور طويلة جدًا."),
+    confirmPassword: z.string().min(1, "أعد كتابة كلمة المرور."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "كلمتا المرور غير متطابقتين.",
+    path: ["confirmPassword"],
+  });
+
+export const updateDoctorProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "الاسم يجب أن يكون حرفين على الأقل.")
+    .max(80, "الاسم طويل جدًا."),
+  title: z
+    .string()
+    .trim()
+    .min(1, "أدخل المسمى الوظيفي.")
+    .max(120, "المسمى الوظيفي طويل جدًا."),
+  phone: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .regex(/^0?5\d{8}$/, "أدخل رقم جوال سعودي صالح (05xxxxxxxx)."),
+    ])
+    .optional(),
+  bio: z.string().trim().max(600, "النبذة يجب ألا تتجاوز 600 حرف."),
+  languages: z
+    .array(z.string().trim().min(1))
+    .min(1, "اختر لغة واحدة على الأقل.")
+    .max(10, "اختر 10 لغات كحد أقصى."),
+  sessionTypes: z
+    .array(z.enum(["in_person", "online"]))
+    .min(1, "اختر نوع جلسة واحدًا على الأقل."),
+});
+
+export type UpdateDoctorProfileInput = z.infer<
+  typeof updateDoctorProfileSchema
+>;
+
+export const inviteStaffSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "الاسم يجب أن يكون حرفين على الأقل.")
+    .max(80, "الاسم طويل جدًا."),
+  email: emailField,
+  role: z.enum(["doctor", "admin"], {
+    error: "الدور يجب أن يكون طبيبًا أو مديرًا.",
+  }),
+});
+
+export const disableUserSchema = z.object({
+  userId: z.string().trim().min(1, "معرّف المستخدم مطلوب."),
+  disabled: z.boolean().optional(),
+});
+
 export const roleSchema = z.enum(["patient", "doctor", "admin"]);
 
 export const createAppointmentSchema = z.object({

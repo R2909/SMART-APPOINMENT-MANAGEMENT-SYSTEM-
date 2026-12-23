@@ -68,6 +68,20 @@ describe("parseDoctorAppointmentsQuery", () => {
     });
   });
 
+  it("treats empty tab as absent and parses pages strictly", () => {
+    expect(
+      parseDoctorAppointmentsQuery({ tab: "", status: "pending" }),
+    ).toEqual({ tab: "pending", page: 1 });
+    expect(parseDoctorAppointmentsQuery({ page: "2abc" })).toEqual({
+      tab: "all",
+      page: 1,
+    });
+    expect(parseDoctorAppointmentsQuery({ page: "03" })).toEqual({
+      tab: "all",
+      page: 3,
+    });
+  });
+
   it("swaps a reversed date range and reads array params", () => {
     expect(
       parseDoctorAppointmentsQuery({
@@ -116,13 +130,63 @@ describe("upcoming definition", () => {
       endAt: "2026-12-16T09:50:00.000Z",
       status: "cancelled",
     });
+    // Day-1 review: completed/no_show are history even when their clock time
+    // is still in the future.
+    const futureCompleted = detailed({
+      id: "a-future-completed",
+      startAt: "2026-12-18T09:00:00.000Z",
+      endAt: "2026-12-18T09:50:00.000Z",
+      status: "completed",
+    });
+    const futureNoShow = detailed({
+      id: "a-future-noshow",
+      startAt: "2026-12-19T09:00:00.000Z",
+      endAt: "2026-12-19T09:50:00.000Z",
+      status: "no_show",
+    });
 
     expect(isUpcomingAppointment(inProgress, NOW)).toBe(true);
     expect(isUpcomingAppointment(future, NOW)).toBe(true);
     expect(isUpcomingAppointment(ended, NOW)).toBe(false);
     expect(isUpcomingAppointment(cancelled, NOW)).toBe(false);
-    expect(getUpcomingDoctorAppointments([inProgress, future, ended, cancelled], NOW))
-      .toHaveLength(2);
+    expect(isUpcomingAppointment(futureCompleted, NOW)).toBe(false);
+    expect(isUpcomingAppointment(futureNoShow, NOW)).toBe(false);
+    expect(
+      getUpcomingDoctorAppointments(
+        [
+          inProgress,
+          future,
+          ended,
+          cancelled,
+          futureCompleted,
+          futureNoShow,
+        ],
+        NOW,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("buckets clinic-local dates around Riyadh midnight, not UTC", () => {
+    // 22:30Z on Dec 22 = 01:30 on Dec 23 in Asia/Riyadh.
+    const lateNight = detailed({
+      id: "late-night",
+      startAt: "2026-12-22T22:30:00.000Z",
+      endAt: "2026-12-22T23:20:00.000Z",
+    });
+    expect(
+      filterDoctorAppointments(
+        [lateNight],
+        { tab: "all", from: "2026-12-23", to: "2026-12-23" },
+        NOW,
+      ).map((item) => item.id),
+    ).toEqual(["late-night"]);
+    expect(
+      filterDoctorAppointments(
+        [lateNight],
+        { tab: "all", from: "2026-12-22", to: "2026-12-22" },
+        NOW,
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -216,6 +280,16 @@ describe("pagination", () => {
       total: 0,
     });
     expect(paginateDoctorAppointments(list, -2).page).toBe(1);
+  });
+
+  it("treats non-positive or non-finite page sizes as the default", () => {
+    expect(paginateDoctorAppointments(list, 1, 0).pageSize).toBe(
+      DOCTOR_APPOINTMENTS_PAGE_SIZE,
+    );
+    expect(paginateDoctorAppointments(list, 1, Number.NaN).pageSize).toBe(
+      DOCTOR_APPOINTMENTS_PAGE_SIZE,
+    );
+    expect(paginateDoctorAppointments(list, 1, 4.9).items).toHaveLength(4);
   });
 });
 

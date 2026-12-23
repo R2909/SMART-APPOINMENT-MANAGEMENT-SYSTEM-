@@ -174,6 +174,7 @@ export function toUserAccount(
   row: Row,
   doctorId?: string,
 ): UserAccount {
+  const phone = row.phone ? text(row.phone) : "";
   return {
     id: text(row.id),
     name: text(row.display_name),
@@ -182,6 +183,7 @@ export function toUserAccount(
     role: text(row.role, "patient") as UserAccount["role"],
     isGuest: boolean(row.is_guest),
     ...(doctorId ? { doctorId } : {}),
+    ...(phone ? { phone } : {}),
     createdAt: iso(row.created_at),
   };
 }

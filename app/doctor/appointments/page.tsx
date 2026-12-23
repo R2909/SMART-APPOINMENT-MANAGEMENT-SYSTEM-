@@ -124,7 +124,7 @@ export default async function DoctorAppointmentsPage({
       <div className="mb-4 space-y-3">
         <nav
           aria-label={t("تصفية حسب الحالة")}
-          className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1"
+          className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1 sm:flex-nowrap sm:overflow-x-auto"
         >
           {DOCTOR_APPOINTMENT_TABS.map((tab) => {
             const active = tab === query.tab;
@@ -140,12 +140,12 @@ export default async function DoctorAppointmentsPage({
                 aria-current={active ? "page" : undefined}
                 className={
                   active
-                    ? "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary"
-                    : "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    ? "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    : "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 }
               >
                 {t(TAB_LABELS[tab])}
-                <span className="tabular-nums text-[10px] opacity-70">
+                <span className="tabular-nums text-xs">
                   {counts.get(tab) ?? 0}
                 </span>
               </Link>
@@ -185,14 +185,14 @@ export default async function DoctorAppointmentsPage({
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" variant="secondary">
-                  <Filter className="size-4" />
+                  <Filter className="size-4" aria-hidden="true" />
                   {t("تطبيق")}
                 </Button>
                 <Button asChild variant="ghost">
                   <Link
                     href={appointmentsHref({ tab: query.tab, page: 1 })}
                   >
-                    <X className="size-4" />
+                    <X className="size-4" aria-hidden="true" />
                     {t("مسح الفلاتر")}
                   </Link>
                 </Button>
@@ -203,11 +203,7 @@ export default async function DoctorAppointmentsPage({
       </div>
 
       <Card>
-        <CardContent
-          className={
-            result.items.length === 0 ? "pt-5" : "overflow-x-auto pt-5"
-          }
-        >
+        <CardContent className="pt-5">
           {all.length === 0 ? (
             <EmptyState
               icon={CalendarX2}
@@ -236,6 +232,12 @@ export default async function DoctorAppointmentsPage({
             />
           ) : (
             <>
+              <div
+                role="region"
+                aria-label={t("جدول المواعيد")}
+                tabIndex={0}
+                className="overflow-x-auto focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
               <table className="w-full min-w-[720px] text-start text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
@@ -285,6 +287,7 @@ export default async function DoctorAppointmentsPage({
                           <DoctorAppointmentActions
                             appointmentId={appointment.id}
                             status={appointment.status}
+                            patientName={appointment.patientName}
                           />
                           <Button asChild size="sm" variant="ghost">
                             <Link href={`/appointments/${appointment.id}`}>
@@ -297,6 +300,7 @@ export default async function DoctorAppointmentsPage({
                   ))}
                 </tbody>
               </table>
+              </div>
 
               <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                 <p>
@@ -316,8 +320,8 @@ export default async function DoctorAppointmentsPage({
                             page: result.page - 1,
                           })}
                         >
-                          <ChevronRight className="size-4 rtl:hidden" />
-                          <ChevronLeft className="size-4 ltr:hidden" />
+                          <ChevronRight className="size-4 rtl:hidden" aria-hidden="true" />
+                          <ChevronLeft className="size-4 ltr:hidden" aria-hidden="true" />
                           {t("السابق")}
                         </Link>
                       </Button>
@@ -337,8 +341,8 @@ export default async function DoctorAppointmentsPage({
                           })}
                         >
                           {t("التالي")}
-                          <ChevronLeft className="size-4 rtl:hidden" />
-                          <ChevronRight className="size-4 ltr:hidden" />
+                          <ChevronLeft className="size-4 rtl:hidden" aria-hidden="true" />
+                          <ChevronRight className="size-4 ltr:hidden" aria-hidden="true" />
                         </Link>
                       </Button>
                     ) : null}

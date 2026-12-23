@@ -34,5 +34,32 @@ export function createStaticUserRepository(): UserRepository {
     async findDemoByRole(role): Promise<UserAccount | undefined> {
       return getStore().users.find((user) => user.role === role);
     },
+
+    async updatePhone(userId, phone): Promise<void> {
+      const user = getStore().users.find((item) => item.id === userId);
+      if (!user) return;
+      const trimmed = phone.trim();
+      if (trimmed) user.phone = trimmed;
+      else delete user.phone;
+    },
+
+    async updatePasswordHash(userId, passwordHash): Promise<void> {
+      const user = getStore().users.find((item) => item.id === userId);
+      if (!user) return;
+      user.passwordHash = passwordHash;
+    },
+
+    async setDisabled(userId, disabled): Promise<UserAccount | undefined> {
+      const user = getStore().users.find((item) => item.id === userId);
+      if (!user) return undefined;
+      user.disabled = disabled;
+      return user;
+    },
+
+    async setSessionVersion(userId, version): Promise<void> {
+      const user = getStore().users.find((item) => item.id === userId);
+      if (!user) return;
+      user.sessionVersion = version;
+    },
   };
 }

@@ -218,5 +218,23 @@ export function createSupabaseCatalogRepository(): CatalogRepository {
       if (error) fail();
       return data ? toService(data as Row) : undefined;
     },
+
+    async updateDoctorProfile(doctorId, patch): Promise<Doctor | undefined> {
+      const supabase = await createClient();
+      // Migration 0013 RPC: verifies private.is_doctor_of(id, auth.uid()) and
+      // updates whitelisted display columns via SECURITY DEFINER.
+      const { data, error } = await supabase
+        .rpc("update_doctor_profile", {
+          p_doctor_id: doctorId,
+          p_name: patch.name,
+          p_title: patch.title,
+          p_bio: patch.bio,
+          p_languages: patch.languages,
+          p_session_types: patch.sessionTypes,
+        })
+        .maybeSingle();
+      if (error) fail();
+      return data ? toDoctor(data as Row) : undefined;
+    },
   };
 }
