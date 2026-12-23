@@ -13,6 +13,8 @@ export function toSessionUser(user: UserAccount): SessionUser {
     role: user.role,
     isGuest: user.isGuest,
     doctorId: user.doctorId,
+    ...(user.phone ? { phone: user.phone } : {}),
+    sessionVersion: user.sessionVersion ?? 0,
   };
 }
 
@@ -77,6 +79,8 @@ export async function registerUser(input: {
     passwordHash: hashPassword(password),
     role: "patient",
     isGuest: false,
+    disabled: false,
+    sessionVersion: 0,
     createdAt: new Date().toISOString(),
   };
   const created = await getRepositories().users.create(user);
@@ -91,7 +95,12 @@ export async function loginUser(
   | { ok: false; code: string; message: string }
 > {
   const user = await findUserByEmail(email);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
+  // Disabled accounts return the same generic error to avoid enumeration.
+  if (
+    !user ||
+    user.disabled ||
+    !verifyPassword(password, user.passwordHash)
+  ) {
     return {
       ok: false,
       code: "INVALID_CREDENTIALS",

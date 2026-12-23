@@ -1004,6 +1004,80 @@ export const messages: Record<string, Translation> = {
     tr: "ve {n} talep daha",
   },
 
+  // Auth lifecycle (#15)
+  "بعد {n} ثانية": { en: "Try again in {n}s", tr: "{n} saniye sonra tekrar deneyin" },
+  "رابط إعادة التعيين (تطوير فقط)": {
+    en: "Reset link (development only)",
+    tr: "Sıfırlama bağlantısı (yalnızca geliştirme)",
+  },
+  "استعادة كلمة المرور": { en: "Reset password", tr: "Şifreyi sıfırla" },
+  "اطلب رابطًا لإعادة تعيين كلمة المرور.": {
+    en: "Request a password reset link.",
+    tr: "Şifre sıfırlama bağlantısı isteyin.",
+  },
+  "أدخل بريدك الإلكتروني وسنرسل لك رابطًا لإعادة التعيين إذا كان الحساب موجودًا.": {
+    en: "Enter your email and we will send a reset link if the account exists.",
+    tr: "E-postanızı girin; hesap varsa sıfırlama bağlantısı gönderelim.",
+  },
+  "إرسال رابط الاستعادة": { en: "Send reset link", tr: "Sıfırlama bağlantısı gönder" },
+  "العودة لتسجيل الدخول": { en: "Back to login", tr: "Girişe dön" },
+  "تعيين كلمة مرور جديدة": { en: "Set a new password", tr: "Yeni şifre belirle" },
+  "اختر كلمة مرور جديدة لحسابك.": {
+    en: "Choose a new password for your account.",
+    tr: "Hesabınız için yeni bir şifre seçin.",
+  },
+  "اختر كلمة مرور جديدة لحسابك (6 أحرف على الأقل).": {
+    en: "Choose a new password for your account (at least 6 characters).",
+    tr: "Hesabınız için yeni bir şifre seçin (en az 6 karakter).",
+  },
+  "كلمة المرور الجديدة": { en: "New password", tr: "Yeni şifre" },
+  "تأكيد كلمة المرور": { en: "Confirm password", tr: "Şifreyi onayla" },
+  "تعيين كلمة المرور": { en: "Set password", tr: "Şifreyi belirle" },
+  "رابط إعادة التعيين غير صالح أو منتهي الصلاحية.": {
+    en: "The reset link is invalid or expired.",
+    tr: "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.",
+  },
+  "رابط إعادة التعيين منتهي الصلاحية. اطلب رابطًا جديدًا.": {
+    en: "The reset link expired. Request a new one.",
+    tr: "Sıfırlama bağlantısının süresi doldu. Yeni bir tane isteyin.",
+  },
+  "اطلب رابطًا جديدًا": { en: "Request a new link", tr: "Yeni bağlantı iste" },
+  "نسيت كلمة المرور؟": { en: "Forgot password?", tr: "Şifrenizi mi unuttunuz?" },
+  "تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.": {
+    en: "Account created. Check your email to confirm it, then log in.",
+    tr: "Hesap oluşturuldu. Onaylamak için e-postanızı kontrol edip giriş yapın.",
+  },
+  "إذا كان البريد مسجلًا لدينا فسيصلك رابط لإعادة تعيين كلمة المرور.": {
+    en: "If this email is registered, a password reset link will be sent.",
+    tr: "Bu e-posta kayıtlıysa bir şifre sıfırlama bağlantısı gönderilecektir.",
+  },
+  "تم تعيين كلمة المرور. يمكنك تسجيل الدخول الآن.": {
+    en: "Password set. You can log in now.",
+    tr: "Şifre belirlendi. Artık giriş yapabilirsiniz.",
+  },
+
+  // Doctor profile (D8)
+  "حدّث بياناتك التي تظهر للمراجعين في صفحة الطبيب.": {
+    en: "Update the details patients see on your public profile.",
+    tr: "Danışanların herkese açık profilinizde gördüğü bilgileri güncelleyin.",
+  },
+  "عرض الصفحة العامة": { en: "View public page", tr: "Herkese açık sayfayı gör" },
+  "المسمى الوظيفي": { en: "Job title", tr: "Unvan" },
+  "نبذة عن الطبيب": { en: "About the doctor", tr: "Doktor hakkında" },
+  "رقم تواصل خاص لا يظهر في الصفحة العامة.": {
+    en: "Private contact number, not shown on the public page.",
+    tr: "Herkese açık sayfada gösterilmeyen özel iletişim numarası.",
+  },
+  "نوع الجلسات": { en: "Session types", tr: "Seans türleri" },
+  "حفظ التغييرات": { en: "Save changes", tr: "Değişiklikleri kaydet" },
+  "إلغاء التغييرات": { en: "Discard changes", tr: "Değişiklikleri geri al" },
+  "لا توجد تغييرات غير محفوظة.": {
+    en: "No unsaved changes.",
+    tr: "Kaydedilmemiş değişiklik yok.",
+  },
+  "تم حفظ الملف الشخصي": { en: "Profile saved", tr: "Profil kaydedildi" },
+  "جدول المواعيد": { en: "Appointments table", tr: "Randevu tablosu" },
+
   // Errors by code
   "INVALID_INPUT": {
     en: "Some fields are invalid. Please review your data.",
@@ -1045,6 +1119,18 @@ export const messages: Record<string, Translation> = {
   "INVALID_CREDENTIALS": {
     en: "Incorrect email or password.",
     tr: "E-posta veya şifre hatalı.",
+  },
+  "RATE_LIMITED": {
+    en: "Too many attempts. Wait a moment and try again.",
+    tr: "Çok fazla deneme. Biraz bekleyip tekrar deneyin.",
+  },
+  "TOKEN_INVALID": {
+    en: "The reset link is invalid or expired.",
+    tr: "Sıfırlama bağlantısı geçersiz veya süresi dolmuş.",
+  },
+  "ACCOUNT_DISABLED": {
+    en: "This account is disabled. Contact an administrator.",
+    tr: "Bu hesap devre dışı. Bir yöneticiyle iletişime geçin.",
   },
   "INTERNAL": {
     en: "An unexpected error occurred. Try again.",

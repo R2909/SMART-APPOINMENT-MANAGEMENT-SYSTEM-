@@ -65,6 +65,15 @@ export interface DoctorFilter {
   includeInactive?: boolean;
 }
 
+/** Whitelisted doctor-owned display fields (D8). Never includes role/active flags. */
+export interface DoctorProfilePatch {
+  name: string;
+  title: string;
+  bio: string;
+  languages: string[];
+  sessionTypes: SessionType[];
+}
+
 export interface CatalogRepository {
   listDepartments(): Promise<Department[]>;
   listServices(options?: { includeInactive?: boolean }): Promise<Service[]>;
@@ -87,6 +96,11 @@ export interface CatalogRepository {
     serviceId: string,
     isActive: boolean,
   ): Promise<Service | undefined>;
+  /** Doctor self-service update of whitelisted display fields (D8). */
+  updateDoctorProfile(
+    doctorId: string,
+    patch: DoctorProfilePatch,
+  ): Promise<Doctor | undefined>;
 }
 
 export interface AvailabilityRepository {
@@ -150,6 +164,14 @@ export interface UserRepository {
   list(): Promise<UserAccount[]>;
   create(user: UserAccount): Promise<UserAccount>;
   findDemoByRole(role: Role): Promise<UserAccount | undefined>;
+  /** Updates the self-service contact phone (#12 D8 / profiles.phone). */
+  updatePhone(userId: string, phone: string): Promise<void>;
+  /** Static-mode password update after a verified reset token (#15). */
+  updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
+  /** Staff disable/enable primitive (#15). */
+  setDisabled(userId: string, disabled: boolean): Promise<UserAccount | undefined>;
+  /** Static-mode sign-out-all counter (#15); Supabase is a documented no-op. */
+  setSessionVersion(userId: string, version: number): Promise<void>;
 }
 
 export interface NotificationRepository {

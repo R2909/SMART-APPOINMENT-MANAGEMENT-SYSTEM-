@@ -30,6 +30,7 @@ import {
   localizeService,
 } from "@/lib/i18n/data";
 import { translate } from "@/lib/i18n/messages";
+import { isUpcomingAppointment } from "@/lib/services/doctor-appointments";
 import { dateKey, formatTime } from "@/lib/time";
 
 export async function enrichAppointment(
@@ -81,10 +82,10 @@ export async function getUpcomingPatientAppointments(
 ): Promise<AppointmentWithDetails[]> {
   const now = Date.now();
   const appointments = await getPatientAppointments(userId, locale);
-  return appointments.filter(
-    (appointment) =>
-      new Date(appointment.endAt).getTime() >= now &&
-      appointment.status !== "cancelled",
+  // Shared rule with the doctor surfaces (Day-1 review): completed/no_show/
+  // cancelled rows are never upcoming, even if their start time is ahead.
+  return appointments.filter((appointment) =>
+    isUpcomingAppointment(appointment, now),
   );
 }
 
@@ -94,13 +95,10 @@ export async function getPastPatientAppointments(
 ): Promise<AppointmentWithDetails[]> {
   const now = Date.now();
   const appointments = await getPatientAppointments(userId, locale);
+  // Complement of the upcoming rule: disjoint lists, nothing appears twice
+  // and nothing disappears between them.
   return appointments
-    .filter(
-      (appointment) =>
-        new Date(appointment.endAt).getTime() < now ||
-        appointment.status === "cancelled" ||
-        appointment.status === "completed",
-    )
+    .filter((appointment) => !isUpcomingAppointment(appointment, now))
     .reverse();
 }
 

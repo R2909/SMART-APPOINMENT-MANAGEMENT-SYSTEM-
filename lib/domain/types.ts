@@ -18,6 +18,10 @@ export interface SessionUser {
   role: Role;
   isGuest: boolean;
   doctorId?: string;
+  phone?: string;
+  /** Static-mode revocation counter embedded in the JWT (`sv` claim). */
+  sessionVersion?: number;
+  disabled?: boolean;
 }
 
 export interface Department {
@@ -161,6 +165,40 @@ export interface UserAccount {
   role: Role;
   isGuest: boolean;
   doctorId?: string;
+  phone?: string;
+  /** Bumped by sign-out-all in static mode; checked against the JWT `sv`. */
+  sessionVersion?: number;
+  /** Disabled staff accounts cannot sign in. */
+  disabled?: boolean;
+  createdAt: string;
+}
+
+/** One opaque-keyed login limiter counter (mirrors `public.login_attempts`). */
+export interface LoginAttemptRecord {
+  key: string;
+  failureCount: number;
+  windowStart: string;
+  lockedUntil?: string;
+  updatedAt: string;
+}
+
+/** Single-use password-reset token (static mode; stored hashed). */
+export interface PasswordResetTokenRecord {
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+  usedAt?: string;
+  createdAt: string;
+}
+
+export interface StaffAuditEvent {
+  id: string;
+  type: "staff.invited" | "staff.disabled" | "staff.enabled";
+  actorId: string;
+  actorName: string;
+  targetId: string;
+  targetEmail: string;
+  summary: string;
   createdAt: string;
 }
 

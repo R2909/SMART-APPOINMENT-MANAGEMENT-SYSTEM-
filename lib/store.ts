@@ -6,8 +6,11 @@ import type {
   AvailabilityRule,
   Department,
   Doctor,
+  LoginAttemptRecord,
   NotificationRecord,
+  PasswordResetTokenRecord,
   Service,
+  StaffAuditEvent,
   UserAccount,
 } from "@/lib/domain/types";
 import { createSeedData } from "@/lib/data/seed";
@@ -29,6 +32,12 @@ export interface StoreState {
   users: UserAccount[];
   notifications: NotificationRecord[];
   auditEvents: AuditEvent[];
+  /** Login/registration limiter counters keyed by opaque hash (#15). */
+  loginAttempts: Record<string, LoginAttemptRecord>;
+  /** Hashed, single-use password reset tokens (static mode, #15). */
+  passwordResetTokens: PasswordResetTokenRecord[];
+  /** Staff invite/disable audit trail (static mode, #15). */
+  staffAuditEvents: StaffAuditEvent[];
   /** Key: `${actorId}:${idempotencyKey}`. */
   idempotency: Record<string, IdempotencyRecord>;
   /** In-process queues, keyed by resource (e.g. `doctor:d1`). */
@@ -53,6 +62,8 @@ function buildStore(): StoreState {
     role: user.role,
     isGuest: user.isGuest,
     ...(user.doctorId ? { doctorId: user.doctorId } : {}),
+    sessionVersion: 0,
+    disabled: false,
     passwordHash: hashPassword(user.password),
     createdAt: user.createdAt ?? now.toISOString(),
   }));
@@ -68,6 +79,9 @@ function buildStore(): StoreState {
     users,
     notifications: [],
     auditEvents: [],
+    loginAttempts: {},
+    passwordResetTokens: [],
+    staffAuditEvents: [],
     idempotency: {},
     locks: new Map<string, Promise<void>>(),
     seededAt: now.toISOString(),

@@ -120,9 +120,14 @@ const services: Record<string, { name: Pair; description: Pair }> = {
 
 const doctors: Record<
   string,
-  { name: Pair; title: Pair; bio: Pair }
+  { name: Pair; title: Pair; bio: Pair; base: { name: string; title: string; bio: string } }
 > = {
   d1: {
+    base: {
+      name: "د. سارة العتيبي",
+      title: "استشارية الطب النفسي",
+      bio: "استشارية في اضطرابات القلق والهلع، تتبنى نهجًا علاجيًا معرفيًا سلوكيًا يركز على بناء المهارات واستعادة الثقة.",
+    },
     name: { en: "Dr. Sarah Al-Otaibi", tr: "Dr. Sarah Al-Otaibi" },
     title: { en: "Consultant Psychiatrist", tr: "Psikiyatri Uzmanı" },
     bio: {
@@ -131,6 +136,11 @@ const doctors: Record<
     },
   },
   d2: {
+    base: {
+      name: "د. آرجون ميهتا",
+      title: "أخصائي العلاج المعرفي السلوكي",
+      bio: "أخصائي في العلاج المعرفي السلوكي، تدرّب في الهند والمملكة المتحدة، ويركز على القلق والوسواس القهري.",
+    },
     name: { en: "Dr. Arjun Mehta", tr: "Dr. Arjun Mehta" },
     title: {
       en: "Cognitive Behavioural Therapist",
@@ -142,6 +152,11 @@ const doctors: Record<
     },
   },
   d3: {
+    base: {
+      name: "د. مريم القحطاني",
+      title: "أخصائية العلاج الأسري والزواجي",
+      bio: "أخصائية في علاج الأزواج والأسرة، تساعد على تحسين التواصل وبناء علاقات أكثر صحة واستقرارًا.",
+    },
     name: { en: "Dr. Mariam Al-Qahtani", tr: "Dr. Mariam Al-Qahtani" },
     title: {
       en: "Family & Couples Therapist",
@@ -153,6 +168,11 @@ const doctors: Record<
     },
   },
   d4: {
+    base: {
+      name: "د. أمين ديالو",
+      title: "أخصائي التعافي من الإدمان",
+      bio: "أخصائي في تقييم وعلاج الإدمان، عمل في برامج تعافٍ في السنغال وفرنسا، ويبني خطة فردية تحترم الخصوصية.",
+    },
     name: { en: "Dr. Amine Diallo", tr: "Dr. Amine Diallo" },
     title: {
       en: "Addiction Recovery Specialist",
@@ -164,6 +184,11 @@ const doctors: Record<
     },
   },
   d5: {
+    base: {
+      name: "د. لوكاس مولر",
+      title: "استشاري الطب النفسي",
+      bio: "استشاري في الاكتئاب واضطرابات المزاج، تدرّب في ألمانيا، ويعمل على خطط علاجية متكاملة ومتابعة منظمة.",
+    },
     name: { en: "Dr. Lucas Müller", tr: "Dr. Lucas Müller" },
     title: { en: "Consultant Psychiatrist", tr: "Psikiyatri Uzmanı" },
     bio: {
@@ -172,6 +197,11 @@ const doctors: Record<
     },
   },
   d6: {
+    base: {
+      name: "د. نورة الحربي",
+      title: "أخصائية نفسية للأطفال والمراهقين",
+      bio: "متخصصة في الصحة النفسية للأطفال والمراهقين، وتعمل مع الأسرة والمدرسة لبناء بيئة داعمة.",
+    },
     name: { en: "Dr. Noura Al-Harbi", tr: "Dr. Noura Al-Harbi" },
     title: {
       en: "Child & Adolescent Psychologist",
@@ -270,13 +300,37 @@ export function localizeLanguage(language: string, locale: Locale): string {
   return pick(languages[language], locale, language);
 }
 
+function localizeDoctorField(
+  pair: Pair | undefined,
+  base: string,
+  current: string,
+  locale: Locale,
+): string {
+  if (!pair || locale === "ar") return current;
+  // A value edited in the dashboard/profile no longer matches the seed base,
+  // so it wins over the static fixture translation (D8 review finding).
+  if (current && current !== base) return current;
+  return pair[locale] ?? current;
+}
+
 export function localizeDoctor<T extends Doctor>(doctor: T, locale: Locale): T {
   const entry = doctors[doctor.id];
   return {
     ...doctor,
-    name: pick(entry?.name, locale, doctor.name),
-    title: pick(entry?.title, locale, doctor.title),
-    bio: pick(entry?.bio, locale, doctor.bio),
+    name: entry
+      ? localizeDoctorField(entry.name, entry.base.name, doctor.name, locale)
+      : doctor.name,
+    title: entry
+      ? localizeDoctorField(
+          entry.title,
+          entry.base.title,
+          doctor.title,
+          locale,
+        )
+      : doctor.title,
+    bio: entry
+      ? localizeDoctorField(entry.bio, entry.base.bio, doctor.bio, locale)
+      : doctor.bio,
     languages: doctor.languages.map((language) =>
       localizeLanguage(language, locale),
     ),

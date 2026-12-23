@@ -76,12 +76,20 @@ function parseDate(value: string | undefined): string | undefined {
 export function parseDoctorAppointmentsQuery(
   input: SearchParams,
 ): DoctorAppointmentsQuery {
-  const rawTab = first(input.tab) ?? first(input.status);
+  // Empty strings are treated as absent so `?tab=&status=pending` still
+  // resolves the legacy `status` param (review low finding).
+  const rawTab =
+    (first(input.tab) ?? "").trim() ||
+    (first(input.status) ?? "").trim() ||
+    undefined;
   const tab: DoctorAppointmentTab = isTab(rawTab) ? rawTab : "all";
   let from = parseDate(first(input.from));
   let to = parseDate(first(input.to));
   if (from && to && from > to) [from, to] = [to, from];
-  const parsedPage = Number.parseInt(first(input.page) ?? "1", 10);
+  const rawPage = (first(input.page) ?? "").trim();
+  const parsedPage = /^\d+$/.test(rawPage)
+    ? Number.parseInt(rawPage, 10)
+    : NaN;
   const page =
     Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
@@ -93,18 +101,25 @@ export function parseDoctorAppointmentsQuery(
   };
 }
 
+/** Only live appointments can still be upcoming. */
+const UPCOMING_STATUSES: readonly AppointmentStatus[] = [
+  "pending",
+  "confirmed",
+];
+
 /**
- * Single definition of "upcoming" for doctor views: the appointment has not
- * ended yet and is not cancelled. Used by the dashboard KPI, the pending
- * queue shortcut and the appointments `upcoming` tab.
+ * Single definition of "upcoming": the appointment is still pending/confirmed
+ * and its end time has not passed. `completed`, `cancelled` and `no_show`
+ * are history even when their clock time is in the future (Day-1 review).
+ * Also used by the patient queries so the two surfaces agree.
  */
 export function isUpcomingAppointment(
   appointment: Pick<AppointmentTimes, "endAt" | "status">,
   now: number = Date.now(),
 ): boolean {
   return (
-    new Date(appointment.endAt).getTime() >= now &&
-    appointment.status !== "cancelled"
+    UPCOMING_STATUSES.includes(appointment.status) &&
+    new Date(appointment.endAt).getTime() >= now
   );
 }
 
@@ -152,7 +167,10 @@ export function paginateDoctorAppointments<T>(
   page: number,
   pageSize: number = DOCTOR_APPOINTMENTS_PAGE_SIZE,
 ): PaginatedDoctorAppointments<T> {
-  const safeSize = pageSize > 0 ? pageSize : DOCTOR_APPOINTMENTS_PAGE_SIZE;
+  const safeSize =
+    Number.isFinite(pageSize) && pageSize >= 1
+      ? Math.floor(pageSize)
+      : DOCTOR_APPOINTMENTS_PAGE_SIZE;
   const total = appointments.length;
   const totalPages = Math.max(1, Math.ceil(total / safeSize));
   const requested = Number.isFinite(page) ? Math.floor(page) : 1;

@@ -5,6 +5,7 @@ import { DoctorBlockedState } from "@/components/doctor/doctor-blocked-state";
 import { PageHeader } from "@/components/page-header";
 import { requirePageRole } from "@/lib/auth/guards";
 import { getI18n } from "@/lib/i18n/server";
+import { getUpcomingDoctorAppointments } from "@/lib/services/doctor-appointments";
 import { getDoctorAppointments } from "@/lib/services/queries";
 import { getDoctorSchedule } from "@/lib/services/schedule";
 import { todayInClinic } from "@/lib/time";
@@ -25,11 +26,10 @@ export default async function DoctorSchedulePage() {
     getDoctorSchedule(user.doctorId),
     getDoctorAppointments(user.doctorId, locale),
   ]);
-  const now = Date.now();
-  const upcomingCount = appointments.filter(
-    (appointment) =>
-      new Date(appointment.startAt).getTime() > now &&
-      appointment.status !== "cancelled",
+  // One shared "upcoming" definition across dashboard, list and schedule.
+  const upcomingCount = getUpcomingDoctorAppointments(
+    appointments,
+    Date.now(),
   ).length;
 
   return (

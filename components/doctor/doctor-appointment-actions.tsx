@@ -15,9 +15,11 @@ import { useI18n } from "@/lib/i18n/client";
 export function DoctorAppointmentActions({
   appointmentId,
   status,
+  patientName,
 }: {
   appointmentId: string;
   status: string;
+  patientName?: string;
 }) {
   const router = useRouter();
   const { t, tError } = useI18n();
@@ -26,6 +28,13 @@ export function DoctorAppointmentActions({
   if (status !== "confirmed") {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
+
+  const completeLabel = patientName
+    ? `${t("إكمال")} — ${patientName}`
+    : t("إكمال");
+  const noShowLabel = patientName
+    ? `${t("لم يحضر")} — ${patientName}`
+    : t("لم يحضر");
 
   function run(action: "complete" | "no_show") {
     startTransition(async () => {
@@ -48,11 +57,16 @@ export function DoctorAppointmentActions({
 
   return (
     <div className="flex flex-wrap gap-1.5">
-      <Button size="sm" onClick={() => run("complete")} disabled={isPending}>
+      <Button
+        size="sm"
+        onClick={() => run("complete")}
+        disabled={isPending}
+        aria-label={completeLabel}
+      >
         {isPending ? (
-          <Loader2 className="size-3.5 animate-spin" />
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
         ) : (
-          <CheckCircle2 className="size-3.5" />
+          <CheckCircle2 className="size-3.5" aria-hidden="true" />
         )}
         {t("إكمال")}
       </Button>
@@ -61,8 +75,9 @@ export function DoctorAppointmentActions({
         variant="outline"
         onClick={() => run("no_show")}
         disabled={isPending}
+        aria-label={noShowLabel}
       >
-        <UserX className="size-3.5" />
+        <UserX className="size-3.5" aria-hidden="true" />
         {t("لم يحضر")}
       </Button>
     </div>

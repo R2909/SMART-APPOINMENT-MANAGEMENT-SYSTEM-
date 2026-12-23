@@ -23,6 +23,9 @@ export type ErrorCode =
   | "STALE_VERSION"
   | "EMAIL_TAKEN"
   | "INVALID_CREDENTIALS"
+  | "RATE_LIMITED"
+  | "TOKEN_INVALID"
+  | "ACCOUNT_DISABLED"
   | "DEMO_ONLY"
   | "UNAVAILABLE"
   | "INTERNAL_ERROR";
@@ -44,6 +47,9 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   STALE_VERSION: "تم تعديل الموعد من طرف آخر. يرجى إعادة المحاولة.",
   EMAIL_TAKEN: "هذا البريد الإلكتروني مسجل مسبقًا.",
   INVALID_CREDENTIALS: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+  RATE_LIMITED: "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
+  TOKEN_INVALID: "رابط إعادة التعيين غير صالح أو منتهي الصلاحية.",
+  ACCOUNT_DISABLED: "هذا الحساب معطّل. تواصل مع الإدارة.",
   DEMO_ONLY: "مبدّل الأدوار التجريبي متاح في بيئة التطوير فقط.",
   UNAVAILABLE: "الخدمة غير متاحة مؤقتًا. يرجى المحاولة لاحقًا.",
   INTERNAL_ERROR: "حدث خطأ غير متوقع. يرجى المحاولة لاحقًا.",
@@ -66,6 +72,9 @@ const DEFAULT_STATUS: Record<ErrorCode, number> = {
   STALE_VERSION: 409,
   EMAIL_TAKEN: 409,
   INVALID_CREDENTIALS: 401,
+  RATE_LIMITED: 429,
+  TOKEN_INVALID: 400,
+  ACCOUNT_DISABLED: 403,
   DEMO_ONLY: 403,
   UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,

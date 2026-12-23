@@ -22,10 +22,18 @@ export function RegisterForm() {
   return (
     <form action={formAction} className="space-y-4">
       {state.error ? (
-        <Alert variant="destructive">
+        <Alert variant="destructive" role="alert">
           <AlertDescription>
             {tError(state.errorCode ?? "INTERNAL", state.error)}
+            {state.retryAfterSeconds
+              ? ` (${t("بعد {n} ثانية", { n: state.retryAfterSeconds })})`
+              : ""}
           </AlertDescription>
+        </Alert>
+      ) : null}
+      {state.success ? (
+        <Alert role="status">
+          <AlertDescription>{t(state.success)}</AlertDescription>
         </Alert>
       ) : null}
       <div className="space-y-2">

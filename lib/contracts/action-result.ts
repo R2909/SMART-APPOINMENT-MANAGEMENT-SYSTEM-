@@ -6,6 +6,8 @@ export type ActionResult<T> =
         code: string;
         message: string;
         fieldErrors?: Record<string, string>;
+        /** Present on RATE_LIMITED so the UI can show a countdown/Retry-After. */
+        retryAfterSeconds?: number;
       };
     };
 
@@ -17,8 +19,19 @@ export function fail<T = never>(
   code: string,
   message: string,
   fieldErrors?: Record<string, string>,
+  extra?: { retryAfterSeconds?: number },
 ): ActionResult<T> {
-  return { ok: false, error: { code, message, fieldErrors } };
+  return {
+    ok: false,
+    error: {
+      code,
+      message,
+      fieldErrors,
+      ...(extra?.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: extra.retryAfterSeconds }
+        : {}),
+    },
+  };
 }
 
 export const ERROR_MESSAGES: Record<string, string> = {
@@ -33,5 +46,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   SERVICE_NOT_OFFERED: "هذه الخدمة غير متاحة لهذا الطبيب.",
   DUPLICATE_EMAIL: "هذا البريد مسجّل مسبقًا.",
   INVALID_CREDENTIALS: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+  RATE_LIMITED: "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
+  TOKEN_INVALID: "رابط إعادة التعيين غير صالح أو منتهي الصلاحية.",
+  ACCOUNT_DISABLED: "هذا الحساب معطّل. تواصل مع الإدارة.",
   INTERNAL: "حدث خطأ غير متوقع. حاول مرة أخرى.",
 };

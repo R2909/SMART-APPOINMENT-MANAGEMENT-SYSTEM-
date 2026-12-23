@@ -180,7 +180,7 @@ export default async function DoctorDashboardPage() {
                         <p className="text-sm font-bold">
                           {formatTime(appointment.startAt)}
                         </p>
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {formatDateAr(
                             appointment.startAt,
                             { weekday: "short" },
@@ -212,6 +212,7 @@ export default async function DoctorDashboardPage() {
                       <DoctorAppointmentActions
                         appointmentId={appointment.id}
                         status={appointment.status}
+                        patientName={appointment.patientName}
                       />
                       <Button asChild size="sm" variant="ghost">
                         <Link href={`/appointments/${appointment.id}`}>
@@ -243,7 +244,7 @@ function Stat({
     <Card>
       <CardContent className="flex items-center gap-3 pt-4">
         <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-5" />
+          <Icon className="size-5" aria-hidden="true" />
         </span>
         <div>
           <p className="text-2xl font-bold">{value}</p>
