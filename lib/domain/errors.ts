@@ -26,6 +26,8 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "TOKEN_INVALID"
   | "ACCOUNT_DISABLED"
+  | "DEACTIVATION_BLOCKED"
+  | "SCHEDULE_CONFLICTS"
   | "DEMO_ONLY"
   | "UNAVAILABLE"
   | "INTERNAL_ERROR";
@@ -50,6 +52,10 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   RATE_LIMITED: "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
   TOKEN_INVALID: "رابط إعادة التعيين غير صالح أو منتهي الصلاحية.",
   ACCOUNT_DISABLED: "هذا الحساب معطّل. تواصل مع الإدارة.",
+  DEACTIVATION_BLOCKED:
+    "لا يمكن تعطيل الطبيب لوجود مواعيد مستقبلية مرتبطة به. ألغِ المواعيد أو أعد جدولتها أولًا.",
+  SCHEDULE_CONFLICTS:
+    "أوقات العمل الجديدة تتعارض مع مواعيد قائمة. لم يتم استبدال القواعد الحالية.",
   DEMO_ONLY: "مبدّل الأدوار التجريبي متاح في بيئة التطوير فقط.",
   UNAVAILABLE: "الخدمة غير متاحة مؤقتًا. يرجى المحاولة لاحقًا.",
   INTERNAL_ERROR: "حدث خطأ غير متوقع. يرجى المحاولة لاحقًا.",
@@ -75,6 +81,8 @@ const DEFAULT_STATUS: Record<ErrorCode, number> = {
   RATE_LIMITED: 429,
   TOKEN_INVALID: 400,
   ACCOUNT_DISABLED: 403,
+  DEACTIVATION_BLOCKED: 409,
+  SCHEDULE_CONFLICTS: 409,
   DEMO_ONLY: 403,
   UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,

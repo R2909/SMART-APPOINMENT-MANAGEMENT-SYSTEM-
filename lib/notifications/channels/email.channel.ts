@@ -15,7 +15,10 @@ export class EmailChannel implements NotificationChannel {
 
   async send(message: NotificationMessage): Promise<NotificationDelivery> {
     if (process.env.NODE_ENV !== "test") {
-      console.info(`[notification:email] ${message.template} -> ${message.recipient}`);
+      // #53: never log recipient PII (email/phone); template + non-PII ids only.
+      console.info(
+        `[notification:email] template=${message.template} appointment=${message.appointmentId}`,
+      );
     }
     return { status: "sent" };
   }

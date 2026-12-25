@@ -22,6 +22,18 @@ run() {
 
 run npm run typecheck
 run npm run test:run
+
+# #20: pgTAP is a required pre-release step whenever a database URL is
+# configured. Cloud credentials are never stored in CI, so runs without
+# DIRECT_URL/DATABASE_URL skip with an explicit notice; any run that has them
+# (including release on a machine with a direct connection) must pass pgTAP.
+if [ -n "${DIRECT_URL:-}" ] || [ -n "${DATABASE_URL:-}" ] || \
+   grep -Eq '^(DIRECT_URL|DATABASE_URL)=[^[:space:]]+' "$WT/.env.local" 2>/dev/null; then
+  run npm run test:db
+else
+  echo "skip: npm run test:db (DIRECT_URL/DATABASE_URL not configured; required pre-release when DB is reachable)" | tee -a "$LOG"
+fi
+
 if [ -d "$WT/openspec" ]; then
   run npx openspec validate --all --strict
 fi

@@ -1085,6 +1085,18 @@ export const messages: Record<string, Translation> = {
   "المحاولات: {n}": { en: "Attempts: {n}", tr: "Deneme: {n}" },
   "تذكير بموعدك": { en: "Appointment reminder", tr: "Randevu hatırlatması" },
 
+  // Admin audit + schedule/deactivation guards (#13/#14)
+  "سجل التدقيق": { en: "Audit log", tr: "Denetim kaydı" },
+  "الفاعل": { en: "Actor", tr: "Aktör" },
+  "نوع الحدث": { en: "Event type", tr: "Olay türü" },
+  "كل الأنواع": { en: "All types", tr: "Tüm türler" },
+  "الاسم أو المعرّف": { en: "Name or id", tr: "Ad veya kimlik" },
+  "لا توجد أحداث مطابقة.": { en: "No matching events.", tr: "Eşleşen olay yok." },
+  "عرض الموعد": { en: "View appointment", tr: "Randevuyu gör" },
+  "سجل أحداث المواعيد: من قام بالإجراء ومتى وأي موعد تأثر.": { en: "Appointment event history: who did what, when, and which appointment was affected.", tr: "Randevu olay geçmişi: kim, ne zaman ve hangi randevu etkilendi." },
+  "DEACTIVATION_BLOCKED": { en: "This doctor has future appointments. Cancel or reschedule them first.", tr: "Bu doktorun gelecek randevuları var. Önce iptal edin veya yeniden planlayın." },
+  "SCHEDULE_CONFLICTS": { en: "The new hours conflict with existing appointments. Current rules were not replaced.", tr: "Yeni çalışma saatleri mevcut randevularla çakışıyor. Mevcut kurallar değiştirilmedi." },
+
   // Errors by code
   "INVALID_INPUT": {
     en: "Some fields are invalid. Please review your data.",

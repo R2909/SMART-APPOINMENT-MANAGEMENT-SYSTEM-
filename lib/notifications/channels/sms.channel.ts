@@ -10,7 +10,10 @@ export class SmsChannel implements NotificationChannel {
 
   async send(message: NotificationMessage): Promise<NotificationDelivery> {
     if (process.env.NODE_ENV !== "test") {
-      console.info(`[notification:sms] ${message.template} -> ${message.recipient}`);
+      // #53: never log recipient PII (phone); template + non-PII ids only.
+      console.info(
+        `[notification:sms] template=${message.template} appointment=${message.appointmentId}`,
+      );
     }
     return { status: "sent" };
   }

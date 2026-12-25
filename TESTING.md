@@ -320,3 +320,11 @@ npm run db:push
 npm run db:seed
 npm run test:db
 ```
+
+### Pre-release database gate (#20)
+
+`scripts/automation/verify.sh` now runs `npm run test:db` (the pure-Node pgTAP
+runner against Supabase Cloud) whenever `DIRECT_URL` or `DATABASE_URL` is set
+in the environment or in `.env.local`. Runs without a connection string print
+an explicit skip line, so the step cannot fail silently when credentials are
+configured; any failing pgTAP assertion fails the gate and blocks release.
