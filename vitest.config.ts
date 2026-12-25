@@ -16,9 +16,11 @@ export default defineConfig({
     // pool and give integration/DOM tests realistic timeouts without weakening
     // isolation (several suites stub process.env and module singletons).
     pool: "forks",
-    maxWorkers: 4,
-    testTimeout: 20_000,
-    hookTimeout: 20_000,
+    // 2 workers keeps the gate reliable on loaded laptops and 2-core CI
+    // runners (review low finding); 42 files still run in about a minute.
+    maxWorkers: 2,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

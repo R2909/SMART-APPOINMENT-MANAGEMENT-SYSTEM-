@@ -48,6 +48,16 @@ function makeNotificationRepository(): NotificationRepository & {
     async list() {
       return [...records];
     },
+    async listByPatient(patientId) {
+      return records.filter((record) => record.patientId === patientId);
+    },
+    async claimBatch() {
+      return [];
+    },
+    async update() {},
+    async findByDedupeKey() {
+      return undefined;
+    },
   };
 }
 
@@ -110,7 +120,10 @@ describe("outbox identity through the real event bus (H6)", () => {
         expect(record.appointmentId).toBe(appointment.id);
         // The dispatcher owns persistence of every channel record, so the
         // identity must be present regardless of channel or delivery status.
-        expect(record.status).toBe("sent");
+        // #16: the request path only enqueues durable pending rows.
+        expect(record.status).toBe("pending");
+        expect(record.attempts).toBe(0);
+        expect(record.attemptsRemaining).toBe(5);
         expect(Number.isNaN(Date.parse(record.createdAt))).toBe(false);
       }
     },

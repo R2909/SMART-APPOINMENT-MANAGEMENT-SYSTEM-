@@ -24,8 +24,6 @@ import { getAppointmentForUser } from "@/lib/services/queries";
 import { listAuditEvents } from "@/lib/services/events";
 import {
   localizeAuditSummary,
-  localizeDoctorName,
-  localizeDoctorTitle,
   localizeServiceName,
   localizeSessionType,
 } from "@/lib/i18n/data";
@@ -121,10 +119,10 @@ export default async function AppointmentDetailPage({
                   </div>
                   <div>
                     <h1 className="text-xl font-bold">
-                      {localizeDoctorName(appointment.doctorId, locale)}
+                      {appointment.doctorName}
                     </h1>
                     <p className="text-xs text-muted-foreground">
-                      {localizeDoctorTitle(appointment.doctorId, locale)}
+                      {appointment.doctorTitle}
                     </p>
                   </div>
                 </div>

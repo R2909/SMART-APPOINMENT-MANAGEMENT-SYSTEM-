@@ -123,6 +123,13 @@ export interface AvailabilityDay {
   slots: TimeSlot[];
 }
 
+export type NotificationStatus =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "suppressed";
+
 export interface NotificationRecord {
   id: string;
   appointmentId: string;
@@ -135,9 +142,20 @@ export interface NotificationRecord {
   channel: "email" | "sms" | "in_app";
   recipient: string;
   template: string;
-  status: "sent" | "failed";
+  status: NotificationStatus;
   error?: string;
+  /** Delivery attempts made so far (incremented when a worker claims the row). */
+  attempts?: number;
+  /** Remaining attempts before the row becomes terminal `failed`. */
+  attemptsRemaining?: number;
+  /** Earliest time the worker may claim a pending row again. */
+  nextAttemptAt?: string;
+  /** Set while status is `sending`; stale locks are reclaimable. */
+  lockedAt?: string;
+  /** Unique key for reminder uniqueness (e.g. `reminder24:<appointmentId>`). */
+  dedupeKey?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface AuditEvent {
@@ -170,6 +188,8 @@ export interface UserAccount {
   sessionVersion?: number;
   /** Disabled staff accounts cannot sign in. */
   disabled?: boolean;
+  /** Reminder opt-out flag (profiles.reminder_opt_out in migration 0014). */
+  reminderOptOut?: boolean;
   createdAt: string;
 }
 

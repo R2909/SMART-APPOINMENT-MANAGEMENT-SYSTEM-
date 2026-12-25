@@ -46,7 +46,7 @@ begin
   if p_name is null or length(btrim(p_name)) < 2 or length(btrim(p_name)) > 80 then
     raise exception 'INVALID_INPUT' using errcode = 'P0001', detail = 'name';
   end if;
-  if p_title is null or length(btrim(p_title)) > 120 then
+  if p_title is null or length(btrim(p_title)) < 1 or length(btrim(p_title)) > 120 then
     raise exception 'INVALID_INPUT' using errcode = 'P0001', detail = 'title';
   end if;
   if p_bio is null or length(btrim(p_bio)) > 600 then

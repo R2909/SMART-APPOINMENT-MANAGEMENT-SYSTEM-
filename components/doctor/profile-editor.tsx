@@ -109,7 +109,16 @@ export function ProfileEditor({
         sessionTypes: values.sessionTypes,
       });
       if (result.ok) {
-        setSaved(values);
+        const normalized: ProfileEditorValue = {
+          name: result.data.doctor.name,
+          title: result.data.doctor.title,
+          bio: result.data.doctor.bio,
+          phone: result.data.phone,
+          languages: result.data.doctor.languages,
+          sessionTypes: result.data.doctor.sessionTypes,
+        };
+        setValues(normalized);
+        setSaved(normalized);
         toast.success(t("تم حفظ الملف الشخصي"));
         router.refresh();
       } else {

@@ -29,3 +29,4 @@ export type {
 } from "@/lib/notifications/types";
 export type { NotificationChannel } from "@/lib/notifications/channel";
 export { NotificationDispatcher } from "@/lib/notifications/dispatcher";
+export { NotificationOutbox } from "@/lib/notifications/outbox";

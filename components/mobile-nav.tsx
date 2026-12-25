@@ -16,7 +16,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import type { SessionUser } from "@/lib/domain/types";
 import { useI18n } from "@/lib/i18n/client";
-import { localizeDoctorName } from "@/lib/i18n/data";
 
 export function MobileNav({
   links,
@@ -28,10 +27,7 @@ export function MobileNav({
   isDev: boolean;
 }) {
   const { locale, t } = useI18n();
-  const displayName =
-    user?.role === "doctor" && user.doctorId
-      ? localizeDoctorName(user.doctorId, locale)
-      : user?.name;
+  const displayName = user?.name;
   return (
     <Sheet>
       <SheetTrigger asChild>

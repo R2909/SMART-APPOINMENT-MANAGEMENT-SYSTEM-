@@ -18,7 +18,11 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-import { findUserByEmail, toSessionUser } from "@/lib/auth/store";
+import {
+  consumePasswordResetToken,
+  createPasswordResetToken,
+} from "@/lib/auth/reset";
+import { findUserByEmail, loginUser, toSessionUser } from "@/lib/auth/store";
 import {
   clearSessionCookie,
   getSession,
@@ -59,6 +63,24 @@ describe("static session version revocation (sign-out-all, #15)", () => {
     await setSessionCookie(toSessionUser(account!));
     await getRepositories().users.setDisabled(account!.id, true);
     expect(await getSession()).toBeNull();
+  });
+
+  it("revokes existing sessions on a password reset (#48)", async () => {
+    const account = await findUserByEmail("patient@demo.com");
+    await setSessionCookie(toSessionUser(account!));
+    expect((await getSession())?.id).toBe("u-patient");
+
+    const token = await createPasswordResetToken("patient@demo.com");
+    expect(token).toBeTruthy();
+    const consumed = await consumePasswordResetToken(token!, "newpass123");
+    expect(consumed.ok).toBe(true);
+
+    // The old cookie is invalidated by the sessionVersion bump.
+    expect(await getSession()).toBeNull();
+
+    const signIn = await loginUser("patient@demo.com", "newpass123");
+    expect(signIn.ok).toBe(true);
+    if (signIn.ok) expect(signIn.user.sessionVersion).toBe(1);
   });
 
   it("returns null after the cookie is cleared", async () => {

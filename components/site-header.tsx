@@ -8,7 +8,6 @@ import { MobileNav } from "@/components/mobile-nav";
 import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth/session";
 import { isSupabaseMode } from "@/lib/config/env";
-import { localizeDoctorName } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
 
 function linksForRole(role: string | undefined, t: (key: string) => string) {
@@ -35,10 +34,9 @@ export async function SiteHeader() {
     process.env.NODE_ENV === "development" && !isSupabaseMode;
   const { locale, t } = await getI18n();
   const links = linksForRole(user?.role, t);
-  const displayName =
-    user?.role === "doctor" && user.doctorId
-      ? localizeDoctorName(user.doctorId, locale)
-      : user?.name;
+  // Doctor edits mirror onto profiles.display_name, so the session name is
+  // always current (review #52).
+  const displayName = user?.name;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-xl">

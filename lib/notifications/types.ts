@@ -19,6 +19,6 @@ export interface NotificationMessage {
 export type NotificationDraft = Omit<NotificationMessage, "appointmentId">;
 
 export interface NotificationDelivery {
-  status: NotificationRecord["status"];
+  status: "sent" | "failed";
   error?: string;
 }

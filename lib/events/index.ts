@@ -6,7 +6,7 @@ import {
 } from "@/lib/events/appointment-event";
 import { AuditObserver } from "@/lib/events/observers/audit.observer";
 import { NotificationObserver } from "@/lib/events/observers/notification.observer";
-import { createNotificationDispatcher } from "@/lib/notifications";
+import { NotificationOutbox } from "@/lib/notifications/outbox";
 import type {
   AuditRepository,
   NotificationRepository,
@@ -33,12 +33,14 @@ export interface AppointmentEventDependencies {
 export function createAppointmentEventBus(
   dependencies: AppointmentEventDependencies,
 ): AppointmentEventBus {
-  const dispatcher = createNotificationDispatcher(dependencies.notifications);
+  // Durable outbox (#16): the request path only persists `pending` rows; the
+  // bounded worker delivers them later with retries/backoff.
+  const outbox = new NotificationOutbox(dependencies.notifications);
   const bus = new AppointmentEventBus();
   if (dependencies.includeAudit !== false) {
     bus.subscribe(new AuditObserver(dependencies.audit));
   }
-  bus.subscribe(new NotificationObserver(dispatcher));
+  bus.subscribe(new NotificationObserver(outbox));
   return bus;
 }
 

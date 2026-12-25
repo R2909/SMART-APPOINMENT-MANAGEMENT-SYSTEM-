@@ -309,7 +309,8 @@ function localizeDoctorField(
   if (!pair || locale === "ar") return current;
   // A value edited in the dashboard/profile no longer matches the seed base,
   // so it wins over the static fixture translation (D8 review finding).
-  if (current && current !== base) return current;
+  // An intentionally cleared value ("") is also an edit (#55).
+  if (current !== base) return current;
   return pair[locale] ?? current;
 }
 
@@ -357,7 +358,9 @@ export function localizeNotificationTemplate(
           ? "تم إلغاء الموعد"
           : template === "appointment.rescheduled"
             ? "تمت إعادة جدولة الموعد"
-            : template === "appointment.reminder"
+            : template === "appointment.reminder" ||
+                template === "appointment.reminder.24h" ||
+                template === "appointment.reminder.1h"
               ? "تذكير بالموعد"
               : template;
   return translate(locale, key);

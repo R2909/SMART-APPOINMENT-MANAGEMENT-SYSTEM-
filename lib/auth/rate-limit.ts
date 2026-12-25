@@ -9,18 +9,21 @@ import { getStore } from "@/lib/store";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Login / registration rate limiter (issue #15).
+ * Login / registration rate limiter (issue #15, hardened by #47/#49/#51).
  *
  * Fixed 15-minute window; 5 failures lock the key until 15 minutes after the
- * threshold failure. Keys are opaque:
- *   `sha256(lower(email) + ":" + sha256(ip + AUTH_SECRET))`
- * so neither raw emails nor raw IPs are stored. A successful sign-in clears
- * the counter and rows older than 24h are purged.
+ * threshold failure. Two dimensions are checked for every auth attempt:
+ *   1. email + client IP: `sha256(lower(email) + ":" + sha256(ip + secret))`
+ *   2. email only: `sha256("email:" + lower(email))`
+ * The email-only bucket cannot be bypassed by rotating `x-forwarded-for`.
+ * Neither raw emails nor raw IPs are stored. A successful sign-in clears both
+ * counters, and rows untouched for 24h are purged.
  *
- * Static mode uses the in-memory store. Supabase mode writes to
- * `public.login_attempts` (migration 0012) via the service-role admin client;
- * if the migration has not been applied yet the limiter fails open and logs
- * server-side so a login outage is never caused by a missing table.
+ * Client IP trust: on Vercel only the platform headers are trusted
+ * (`x-vercel-forwarded-for`, then `x-real-ip`); generic `x-forwarded-for` uses
+ * the rightmost (closest proxy) hop. Static mode uses the in-memory store;
+ * Supabase mode uses `public.login_attempts` (migration 0012) via the
+ * service-role admin client and fails open with a server log if unavailable.
  */
 
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -31,21 +34,46 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function secretSalt(): string {
+  return (
+    process.env.AUTH_SECRET ??
+    process.env.SESSION_SECRET ??
+    "smart-appointments-dev-salt"
+  );
+}
+
 export function hashIp(ip: string | undefined): string {
-  const salt = process.env.AUTH_SECRET ?? "smart-appointments-dev-salt";
-  return sha256(`${ip?.trim() || "unknown"}:${salt}`);
+  return sha256(`${ip?.trim() || "unknown"}:${secretSalt()}`);
 }
 
 export function rateLimitKey(email: string, ip?: string): string {
   return sha256(`${email.trim().toLowerCase()}:${hashIp(ip)}`);
 }
 
+export function emailRateLimitKey(email: string): string {
+  return sha256(`email:${email.trim().toLowerCase()}`);
+}
+
+export function resetConfirmRateLimitKey(token: string): string {
+  return sha256(`reset-confirm:${token.trim()}`);
+}
+
 /** Reads the client IP best-effort; never throws outside a request scope. */
 export async function getRequestIp(): Promise<string> {
   try {
     const store = await headers();
-    const forwarded = store.get("x-forwarded-for")?.split(",")[0]?.trim();
-    return forwarded || store.get("x-real-ip")?.trim() || "unknown";
+    const vercel = store.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercel) return vercel;
+    const realIp = store.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
+    const forwarded = store.get("x-forwarded-for");
+    if (forwarded) {
+      const hops = forwarded.split(",").map((part) => part.trim()).filter(Boolean);
+      // Rightmost hop is the one added by the closest trusted proxy; the
+      // leftmost value is client-controlled.
+      if (hops.length > 0) return hops[hops.length - 1]!;
+    }
+    return "unknown";
   } catch {
     return "unknown";
   }
@@ -157,29 +185,22 @@ export async function readLoginAttempt(
   return readAttemptSupabase(key);
 }
 
-export async function checkLoginRateLimit(
-  email: string,
-  ip?: string,
+export async function checkRateLimitByKey(
+  key: string,
   nowMs: number = Date.now(),
 ): Promise<RateLimitEvaluation> {
-  const key = rateLimitKey(email, ip);
   return evaluateLoginAttempt(await readLoginAttempt(key), nowMs);
 }
 
-export async function recordLoginFailure(
-  email: string,
-  ip?: string,
+export async function recordFailureByKey(
+  key: string,
   nowMs: number = Date.now(),
 ): Promise<LoginAttemptRecord> {
-  const key = rateLimitKey(email, ip);
   if (!isSupabaseMode) {
     const store = getStore();
-    const next = calculateFailureRecord(
-      store.loginAttempts[key],
-      key,
-      nowMs,
-    );
+    const next = calculateFailureRecord(store.loginAttempts[key], key, nowMs);
     store.loginAttempts[key] = next;
+    await cleanupLoginAttempts(nowMs);
     return next;
   }
 
@@ -201,30 +222,68 @@ export async function recordLoginFailure(
       error instanceof Error ? error.message : "unknown error",
     );
   }
+  await cleanupLoginAttempts(nowMs);
   return next;
 }
 
-export async function clearLoginFailures(
-  email: string,
-  ip?: string,
-): Promise<void> {
-  const key = rateLimitKey(email, ip);
+export async function clearRateLimitByKey(key: string): Promise<void> {
   if (!isSupabaseMode) {
     delete getStore().loginAttempts[key];
     return;
   }
   try {
     const admin = createAdminClient();
-    const { error } = await admin
-      .from("login_attempts")
-      .delete()
-      .eq("key", key);
+    const { error } = await admin.from("login_attempts").delete().eq("key", key);
     if (error) console.error("[rate-limit] clear failed:", error.message);
   } catch (error) {
     console.error(
       "[rate-limit] client unavailable:",
       error instanceof Error ? error.message : "unknown error",
     );
+  }
+}
+
+function authKeys(email: string, ip?: string): string[] {
+  return [rateLimitKey(email, ip), emailRateLimitKey(email)];
+}
+
+export async function checkLoginRateLimit(
+  email: string,
+  ip?: string,
+  nowMs: number = Date.now(),
+): Promise<RateLimitEvaluation> {
+  let worst: RateLimitEvaluation = { limited: false };
+  for (const key of authKeys(email, ip)) {
+    const evaluation = await checkRateLimitByKey(key, nowMs);
+    if (
+      evaluation.limited &&
+      (!worst.limited ||
+        (evaluation.retryAfterSeconds ?? 0) > (worst.retryAfterSeconds ?? 0))
+    ) {
+      worst = evaluation;
+    }
+  }
+  return worst;
+}
+
+export async function recordLoginFailure(
+  email: string,
+  ip?: string,
+  nowMs: number = Date.now(),
+): Promise<LoginAttemptRecord> {
+  let last: LoginAttemptRecord | undefined;
+  for (const key of authKeys(email, ip)) {
+    last = await recordFailureByKey(key, nowMs);
+  }
+  return last!;
+}
+
+export async function clearLoginFailures(
+  email: string,
+  ip?: string,
+): Promise<void> {
+  for (const key of authKeys(email, ip)) {
+    await clearRateLimitByKey(key);
   }
 }
 

@@ -5,7 +5,7 @@
 -- `sha256(lower(email) + ':' + sha256(ip + AUTH_SECRET))`. The application
 -- computes the opaque key; Postgres only stores counters.
 --
---   * 5 failures inside 15 minutes → locked until window_start + 15 minutes.
+--   * 5 failures inside 15 minutes → locked for 15 minutes from the 5th failure.
 --   * A successful login clears the row.
 --   * Rows untouched for 24h are removed by `cleanup_login_attempts()`.
 --

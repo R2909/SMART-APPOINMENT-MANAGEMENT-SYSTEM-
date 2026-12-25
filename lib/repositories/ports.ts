@@ -166,6 +166,8 @@ export interface UserRepository {
   findDemoByRole(role: Role): Promise<UserAccount | undefined>;
   /** Updates the self-service contact phone (#12 D8 / profiles.phone). */
   updatePhone(userId: string, phone: string): Promise<void>;
+  /** Mirrors a doctor's edited display name onto profiles.display_name (#52). */
+  updateDisplayName(userId: string, name: string): Promise<void>;
   /** Static-mode password update after a verified reset token (#15). */
   updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
   /** Staff disable/enable primitive (#15). */
@@ -177,6 +179,24 @@ export interface UserRepository {
 export interface NotificationRepository {
   append(record: NotificationRecord): Promise<void>;
   list(): Promise<NotificationRecord[]>;
+  listByPatient(patientId: string): Promise<NotificationRecord[]>;
+  /**
+   * Atomically claims up to `limit` due rows: `pending` rows whose
+   * `nextAttemptAt` is null/past plus `sending` rows whose `lockedAt` is at or
+   * before `staleLockBeforeIso` (crashed worker recovery). Each claimed row is
+   * marked `sending`, stamped with `lockedAt`, and has `attempts` incremented.
+   */
+  claimBatch(
+    limit: number,
+    nowIso: string,
+    staleLockBeforeIso: string,
+  ): Promise<NotificationRecord[]>;
+  /** Merges `patch` into the record; `undefined` on nullable fields clears them. */
+  update(
+    id: string,
+    patch: Partial<Omit<NotificationRecord, "id" | "createdAt">>,
+  ): Promise<void>;
+  findByDedupeKey(dedupeKey: string): Promise<NotificationRecord | undefined>;
 }
 
 export interface AuditRepository {
