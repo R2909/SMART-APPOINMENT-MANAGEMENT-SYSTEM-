@@ -8,6 +8,8 @@ export type ActionResult<T> =
         fieldErrors?: Record<string, string>;
         /** Present on RATE_LIMITED so the UI can show a countdown/Retry-After. */
         retryAfterSeconds?: number;
+        /** Present on DEACTIVATION_BLOCKED / SCHEDULE_CONFLICTS. */
+        conflictingIds?: string[];
       };
     };
 
@@ -19,7 +21,7 @@ export function fail<T = never>(
   code: string,
   message: string,
   fieldErrors?: Record<string, string>,
-  extra?: { retryAfterSeconds?: number },
+  extra?: { retryAfterSeconds?: number; conflictingIds?: string[] },
 ): ActionResult<T> {
   return {
     ok: false,
@@ -29,6 +31,9 @@ export function fail<T = never>(
       fieldErrors,
       ...(extra?.retryAfterSeconds !== undefined
         ? { retryAfterSeconds: extra.retryAfterSeconds }
+        : {}),
+      ...(extra?.conflictingIds !== undefined
+        ? { conflictingIds: extra.conflictingIds }
         : {}),
     },
   };
@@ -49,5 +54,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED: "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
   TOKEN_INVALID: "رابط إعادة التعيين غير صالح أو منتهي الصلاحية.",
   ACCOUNT_DISABLED: "هذا الحساب معطّل. تواصل مع الإدارة.",
+  DEACTIVATION_BLOCKED:
+    "لا يمكن تعطيل الطبيب لوجود مواعيد مستقبلية مرتبطة به. ألغِ المواعيد أو أعد جدولتها أولًا.",
+  SCHEDULE_CONFLICTS:
+    "أوقات العمل الجديدة تتعارض مع مواعيد قائمة. لم يتم استبدال القواعد الحالية.",
   INTERNAL: "حدث خطأ غير متوقع. حاول مرة أخرى.",
 };

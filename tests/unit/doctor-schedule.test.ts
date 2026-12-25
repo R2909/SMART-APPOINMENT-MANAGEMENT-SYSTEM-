@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SessionUser } from "@/lib/domain/types";
 import { getDoctorSchedule, updateDoctorSchedule } from "@/lib/services/schedule";
 import { getStore, resetStore } from "@/lib/store";
+import { addDaysKey, clinicDateToUtc, getWeekday, todayKey } from "@/lib/time";
 
 const doctorUser: SessionUser = {
   id: "u-doctor",
@@ -45,6 +46,17 @@ const rule = (weekday: number, startTime = "10:00", endTime = "16:00") => ({
 
 beforeEach(() => {
   resetStore();
+  // #14: the schedule editor now refuses to orphan future live appointments.
+  // These authorization/validation tests are not about that guard, so clear
+  // the seeded future holds; the conflict tests below add their own.
+  for (const appointment of getStore().appointments) {
+    if (
+      new Date(appointment.startAt).getTime() > Date.now() &&
+      (appointment.status === "pending" || appointment.status === "confirmed")
+    ) {
+      appointment.status = "cancelled";
+    }
+  }
 });
 
 describe("updateDoctorSchedule authorization", () => {
@@ -208,5 +220,80 @@ describe("updateDoctorSchedule ownership resolution", () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe("FORBIDDEN");
+  });
+});
+
+describe("updateDoctorSchedule conflict guard (#14)", () => {
+  function addFutureAppointment(dateOffsetDays: number, time: string) {
+    const date = addDaysKey(todayKey(), dateOffsetDays);
+    const startAt = clinicDateToUtc(date, time).toISOString();
+    const endAt = new Date(Date.parse(startAt) + 50 * 60 * 1000).toISOString();
+    const appointment = {
+      id: "apt-guard-1",
+      patientId: "u-patient",
+      patientName: "ليان العتيبي",
+      patientEmail: "patient@demo.com",
+      patientPhone: "0550000001",
+      doctorId: "d1",
+      serviceId: "s1",
+      startAt,
+      endAt,
+      status: "confirmed" as const,
+      sessionType: "in_person" as const,
+      genderPreference: "any" as const,
+      version: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    getStore().appointments.push(appointment);
+    return { date, appointment };
+  }
+
+  it("blocks replacing the schedule when a future confirmed appointment falls outside the new hours", async () => {
+    const { date } = addFutureAppointment(2, "12:00");
+    const weekday = getWeekday(date);
+    const before = await getDoctorSchedule("d1");
+
+    const result = await updateDoctorSchedule(doctorUser, {
+      rules: [rule(weekday, "08:00", "09:00")],
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("SCHEDULE_CONFLICTS");
+      expect(result.error.conflictingIds).toContain("apt-guard-1");
+    }
+    const after = await getDoctorSchedule("d1");
+    expect(after.rules).toEqual(before.rules);
+  });
+
+  it("allows the update when the new hours cover the future appointment", async () => {
+    const { date } = addFutureAppointment(2, "12:00");
+    const weekday = getWeekday(date);
+
+    const result = await updateDoctorSchedule(doctorUser, {
+      rules: [rule(weekday, "08:00", "16:00")],
+    });
+
+    expect(result.ok).toBe(true);
+    const stored = await getDoctorSchedule("d1");
+    expect(stored.rules).toHaveLength(1);
+  });
+
+  it("blocks clearing the week while a future live appointment exists", async () => {
+    addFutureAppointment(2, "12:00");
+    const result = await updateDoctorSchedule(doctorUser, { rules: [] });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("SCHEDULE_CONFLICTS");
+      expect(result.error.conflictingIds).toEqual(["apt-guard-1"]);
+    }
+  });
+
+  it("ignores past and cancelled appointments", async () => {
+    addFutureAppointment(2, "12:00");
+    getStore().appointments[getStore().appointments.length - 1]!.status = "cancelled";
+    const result = await updateDoctorSchedule(doctorUser, { rules: [] });
+    expect(result.ok).toBe(true);
   });
 });
