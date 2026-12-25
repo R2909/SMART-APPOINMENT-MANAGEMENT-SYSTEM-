@@ -90,7 +90,7 @@ export const updateDoctorProfileSchema = z.object({
     .optional(),
   bio: z.string().trim().max(600, "النبذة يجب ألا تتجاوز 600 حرف."),
   languages: z
-    .array(z.string().trim().min(1))
+    .array(z.string().trim().min(1).max(40, "اسم اللغة طويل جدًا."))
     .min(1, "اختر لغة واحدة على الأقل.")
     .max(10, "اختر 10 لغات كحد أقصى."),
   sessionTypes: z

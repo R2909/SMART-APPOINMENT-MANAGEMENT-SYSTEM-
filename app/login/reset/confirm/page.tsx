@@ -42,7 +42,7 @@ export default async function ResetConfirmPage({
     errorParam === "expired" || errorParam === "access_denied"
       ? "رابط إعادة التعيين منتهي الصلاحية. اطلب رابطًا جديدًا."
       : undefined;
-  const missingStaticToken = !isSupabaseMode && !token && !initialError;
+  const missingStaticToken = !isSupabaseMode && !token;
 
   return (
     <div className="container-page grid min-h-[calc(100svh-4rem)] items-center py-10">

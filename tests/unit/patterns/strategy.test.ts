@@ -13,6 +13,10 @@ function memoryRepository(): NotificationRepository {
       records.push(record);
     },
     list: async () => [...records],
+    listByPatient: async () => [],
+    claimBatch: async () => [],
+    update: async () => {},
+    findByDedupeKey: async () => undefined,
   };
 }
 

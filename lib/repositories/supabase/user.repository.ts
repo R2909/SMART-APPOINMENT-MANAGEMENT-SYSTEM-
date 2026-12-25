@@ -87,6 +87,15 @@ export function createSupabaseUserRepository(): UserRepository {
       if (error) fail();
     },
 
+    async updateDisplayName(userId, name): Promise<void> {
+      const supabase = await createClient();
+      const { error } = await supabase
+        .from("profiles")
+        .update({ display_name: name.trim() })
+        .eq("id", userId);
+      if (error) fail();
+    },
+
     async updatePasswordHash(_userId, _passwordHash): Promise<void> {
       throw new AppError(
         "UNAVAILABLE",

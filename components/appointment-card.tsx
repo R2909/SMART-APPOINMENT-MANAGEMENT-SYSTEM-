@@ -8,7 +8,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { AppointmentWithDetails } from "@/lib/domain/types";
 import {
   localizeDoctorDepartmentName,
-  localizeDoctorName,
   localizeServiceName,
   localizeSessionType,
 } from "@/lib/i18n/data";
@@ -43,7 +42,7 @@ export async function AppointmentCard({
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold">
-              {localizeDoctorName(appointment.doctorId, locale)}
+              {appointment.doctorName}
             </h3>
             <StatusBadge status={appointment.status} />
           </div>

@@ -155,7 +155,15 @@ export function toNotificationRecord(row: Row): NotificationRecord {
     template: text(row.template),
     status: text(row.status, "sent") as NotificationRecord["status"],
     ...(row.error ? { error: text(row.error) } : {}),
+    ...(typeof row.attempts === "number" ? { attempts: row.attempts } : {}),
+    ...(typeof row.attempts_remaining === "number"
+      ? { attemptsRemaining: row.attempts_remaining }
+      : {}),
+    ...(row.next_attempt_at ? { nextAttemptAt: iso(row.next_attempt_at) } : {}),
+    ...(row.locked_at ? { lockedAt: iso(row.locked_at) } : {}),
+    ...(row.dedupe_key ? { dedupeKey: text(row.dedupe_key) } : {}),
     createdAt: iso(row.created_at),
+    ...(row.updated_at ? { updatedAt: iso(row.updated_at) } : {}),
   };
 }
 

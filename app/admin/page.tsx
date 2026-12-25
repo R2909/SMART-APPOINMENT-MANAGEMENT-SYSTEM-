@@ -21,10 +21,7 @@ import {
   getPendingAppointments,
   getTodayAppointments,
 } from "@/lib/services/queries";
-import {
-  localizeDoctorName,
-  localizeServiceName,
-} from "@/lib/i18n/data";
+import { localizeServiceName } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
 import { formatDateAr, formatTime } from "@/lib/time";
 
@@ -101,7 +98,7 @@ export default async function AdminDashboardPage() {
                       {localizeServiceName(appointment.serviceId, locale)}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {localizeDoctorName(appointment.doctorId, locale)} ·{" "}
+                      {appointment.doctorName} ·{" "}
                       {formatDateAr(appointment.startAt, {}, locale)} ·{" "}
                       {formatTime(appointment.startAt)}
                     </p>
@@ -143,7 +140,7 @@ export default async function AdminDashboardPage() {
                     {appointment.patientName}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {localizeDoctorName(appointment.doctorId, locale)} ·{" "}
+                    {appointment.doctorName} ·{" "}
                     {localizeServiceName(appointment.serviceId, locale)}
                   </span>
                   <StatusBadge status={appointment.status} />

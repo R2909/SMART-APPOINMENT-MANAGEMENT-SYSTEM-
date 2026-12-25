@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { hashPassword } from "@/lib/auth/password";
 import { getRepositories } from "@/lib/container";
@@ -21,6 +21,12 @@ export const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
+}
+
+function hashesEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a, "hex");
+  const right = Buffer.from(b, "hex");
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 export async function createPasswordResetToken(
@@ -60,8 +66,9 @@ export async function consumePasswordResetToken(
   if (!trimmed) return { ok: false, code: "TOKEN_INVALID" };
   const store = getStore();
   const tokenHash = hashToken(trimmed);
-  const record = store.passwordResetTokens.find(
-    (item) => item.tokenHash === tokenHash,
+  // Constant-time hash comparison (#15 low finding).
+  const record = store.passwordResetTokens.find((item) =>
+    hashesEqual(item.tokenHash, tokenHash),
   );
   if (
     !record ||
@@ -72,9 +79,16 @@ export async function consumePasswordResetToken(
   }
 
   record.usedAt = new Date(nowMs).toISOString();
-  await getRepositories().users.updatePasswordHash(
+  const repos = getRepositories();
+  const account = await repos.users.findById(record.userId);
+  await repos.users.updatePasswordHash(
     record.userId,
     hashPassword(newPassword),
+  );
+  // #48: a password reset must revoke every existing session.
+  await repos.users.setSessionVersion(
+    record.userId,
+    (account?.sessionVersion ?? 0) + 1,
   );
   return { ok: true, userId: record.userId };
 }

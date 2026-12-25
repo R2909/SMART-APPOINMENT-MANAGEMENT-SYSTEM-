@@ -7,10 +7,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getAllAppointments } from "@/lib/services/queries";
-import {
-  localizeDoctorName,
-  localizeServiceName,
-} from "@/lib/i18n/data";
+import { localizeServiceName } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
 import { formatDateAr, formatTime } from "@/lib/time";
 
@@ -61,7 +58,7 @@ export default async function AdminAppointmentsPage() {
                     </p>
                   </td>
                   <td className="p-3 text-xs">
-                    {localizeDoctorName(appointment.doctorId, locale)}
+                    {appointment.doctorName}
                   </td>
                   <td className="p-3 text-xs">
                     {localizeServiceName(appointment.serviceId, locale)}

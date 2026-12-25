@@ -6,10 +6,14 @@ import { redirect } from "next/navigation";
 import type { Role } from "@/lib/domain/types";
 import { env, isSupabaseMode } from "@/lib/config/env";
 import {
-  clearLoginFailures,
   checkLoginRateLimit,
+  checkRateLimitByKey,
+  clearLoginFailures,
+  clearRateLimitByKey,
   getRequestIp,
+  recordFailureByKey,
   recordLoginFailure,
+  resetConfirmRateLimitKey,
 } from "@/lib/auth/rate-limit";
 import {
   consumePasswordResetToken,
@@ -200,6 +204,9 @@ export async function requestPasswordResetAction(
   if (limit.limited) {
     return rateLimitedState(limit.retryAfterSeconds);
   }
+  // #47: password-reset requests consume the same budget so they cannot be
+  // used to spray reset emails indefinitely.
+  await recordLoginFailure(normalizedEmail, ip);
 
   if (isSupabaseMode) {
     const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
@@ -240,15 +247,27 @@ export async function confirmPasswordResetAction(
     };
   }
 
+  // Throttle confirm attempts per token (bounded token guessing).
+  const tokenKey = resetConfirmRateLimitKey(
+    parsed.data.token ?? `ip:${await getRequestIp()}`,
+  );
+  const confirmLimit = await checkRateLimitByKey(tokenKey);
+  if (confirmLimit.limited) {
+    return rateLimitedState(confirmLimit.retryAfterSeconds);
+  }
+
   if (isSupabaseMode) {
     const result = await updateSupabasePassword(parsed.data.password);
     if (!result.ok) {
+      await recordFailureByKey(tokenKey);
       return { error: result.message, errorCode: result.code };
     }
+    await clearRateLimitByKey(tokenKey);
     return { success: RESET_SUCCESS_MESSAGE };
   }
 
   if (!parsed.data.token) {
+    await recordFailureByKey(tokenKey);
     return { error: TOKEN_INVALID_MESSAGE, errorCode: "TOKEN_INVALID" };
   }
   const consumed = await consumePasswordResetToken(
@@ -256,8 +275,10 @@ export async function confirmPasswordResetAction(
     parsed.data.password,
   );
   if (!consumed.ok) {
+    await recordFailureByKey(tokenKey);
     return { error: TOKEN_INVALID_MESSAGE, errorCode: "TOKEN_INVALID" };
   }
+  await clearRateLimitByKey(tokenKey);
   return { success: RESET_SUCCESS_MESSAGE };
 }
 

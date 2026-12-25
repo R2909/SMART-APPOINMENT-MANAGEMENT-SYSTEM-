@@ -1078,6 +1078,13 @@ export const messages: Record<string, Translation> = {
   "تم حفظ الملف الشخصي": { en: "Profile saved", tr: "Profil kaydedildi" },
   "جدول المواعيد": { en: "Appointments table", tr: "Randevu tablosu" },
 
+  // Notifications outbox (#16)
+  "بانتظار الإرسال": { en: "Pending delivery", tr: "Gönderim bekliyor" },
+  "قيد الإرسال": { en: "Sending", tr: "Gönderiliyor" },
+  "مُستبعد": { en: "Suppressed", tr: "Bastırıldı" },
+  "المحاولات: {n}": { en: "Attempts: {n}", tr: "Deneme: {n}" },
+  "تذكير بموعدك": { en: "Appointment reminder", tr: "Randevu hatırlatması" },
+
   // Errors by code
   "INVALID_INPUT": {
     en: "Some fields are invalid. Please review your data.",

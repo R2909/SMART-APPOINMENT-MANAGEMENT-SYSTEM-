@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { getUsers } from "@/lib/services/queries";
-import { localizeDoctorName } from "@/lib/i18n/data";
 import { getI18n } from "@/lib/i18n/server";
 import { formatDateAr } from "@/lib/time";
 
@@ -42,11 +41,7 @@ export default async function AdminUsersPage() {
             <tbody>
               {users.map((user) => (
                 <tr key={user.id} className="border-b border-border/60">
-                  <td className="p-3 font-medium">
-                    {user.role === "doctor" && user.doctorId
-                      ? localizeDoctorName(user.doctorId, locale)
-                      : user.name}
-                  </td>
+                  <td className="p-3 font-medium">{user.name}</td>
                   <td className="p-3 text-xs" dir="ltr">
                     {user.email}
                   </td>

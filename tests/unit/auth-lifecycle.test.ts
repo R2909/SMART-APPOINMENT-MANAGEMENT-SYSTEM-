@@ -5,11 +5,14 @@ import {
   cleanupLoginAttempts,
   clearLoginFailures,
   checkLoginRateLimit,
+  checkRateLimitByKey,
   evaluateLoginAttempt,
   RATE_LIMIT_MAX_FAILURES,
   RATE_LIMIT_WINDOW_MS,
   rateLimitKey,
+  recordFailureByKey,
   recordLoginFailure,
+  resetConfirmRateLimitKey,
 } from "@/lib/auth/rate-limit";
 import {
   consumePasswordResetToken,
@@ -30,7 +33,7 @@ import {
   loginSchema,
   registerSchema,
 } from "@/lib/validation/schemas";
-import { resetStore } from "@/lib/store";
+import { getStore, resetStore } from "@/lib/store";
 
 const admin: SessionUser = {
   id: "u-admin",
@@ -111,7 +114,7 @@ describe("login rate limiter (#15)", () => {
     );
   });
 
-  it("isolates counters by email and by IP", async () => {
+  it("locks the email dimension too, so IP rotation cannot bypass the lock (#51)", async () => {
     for (let index = 0; index < RATE_LIMIT_MAX_FAILURES; index += 1) {
       await recordLoginFailure("patient@demo.com", "198.51.100.1", start);
     }
@@ -119,14 +122,31 @@ describe("login rate limiter (#15)", () => {
       (await checkLoginRateLimit("patient@demo.com", "198.51.100.1", start))
         .limited,
     ).toBe(true);
+    // Same email through a rotated IP is still locked (email-only bucket).
+    expect(
+      (await checkLoginRateLimit("patient@demo.com", "198.51.100.2", start))
+        .limited,
+    ).toBe(true);
+    // A different email from the same IP is unaffected.
     expect(
       (await checkLoginRateLimit("doctor@demo.com", "198.51.100.1", start))
         .limited,
     ).toBe(false);
+  });
+
+  it("cleans stale rows when recording new failures (#49)", async () => {
+    const oldStart = start;
+    for (let index = 0; index < 2; index += 1) {
+      await recordLoginFailure("stale@demo.com", "198.51.100.3", oldStart);
+    }
+    const later = oldStart + 25 * 60 * 60 * 1000;
+    await recordLoginFailure("fresh@demo.com", "198.51.100.3", later);
     expect(
-      (await checkLoginRateLimit("patient@demo.com", "198.51.100.2", start))
+      (await checkLoginRateLimit("stale@demo.com", "198.51.100.3", later))
         .limited,
     ).toBe(false);
+    // The stale bucket was purged, not just expired.
+    expect(getStore().loginAttempts[rateLimitKey("stale@demo.com", "198.51.100.3")]).toBeUndefined();
   });
 
   it("clears the counter after a successful sign-in", async () => {
@@ -180,11 +200,25 @@ describe("login rate limiter (#15)", () => {
     });
   });
 
+  it("throttles reset-confirm attempts by token key (#47)", async () => {
+    const key = resetConfirmRateLimitKey("secret-token");
+    for (let index = 0; index < RATE_LIMIT_MAX_FAILURES; index += 1) {
+      expect((await checkRateLimitByKey(key, start)).limited).toBe(false);
+      await recordFailureByKey(key, start);
+    }
+    expect((await checkRateLimitByKey(key, start)).limited).toBe(true);
+    expect(
+      (await checkRateLimitByKey(resetConfirmRateLimitKey("other"), start))
+        .limited,
+    ).toBe(false);
+  });
+
   it("cleans up rows untouched for 24 hours", async () => {
     const email = "patient@demo.com";
     await recordLoginFailure(email, "198.51.100.9", start);
     expect(await cleanupLoginAttempts(start + 23 * 60 * 60 * 1000)).toBe(0);
-    expect(await cleanupLoginAttempts(start + 25 * 60 * 60 * 1000)).toBe(1);
+    // Two buckets per failure: email+IP and email-only (#51).
+    expect(await cleanupLoginAttempts(start + 25 * 60 * 60 * 1000)).toBe(2);
     expect(
       (await checkLoginRateLimit(email, "198.51.100.9", start)).limited,
     ).toBe(false);

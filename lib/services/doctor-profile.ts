@@ -81,6 +81,9 @@ export async function updateDoctorProfile(
   if (typeof parsed.data.phone === "string") {
     await repos.users.updatePhone(actor.id, parsed.data.phone);
   }
+  // Keep the session display name (header/mobile nav/admin users) in sync with
+  // the edited doctor name (review #52).
+  await repos.users.updateDisplayName(actor.id, parsed.data.name);
   const account = await repos.users.findById(actor.id);
   return ok({ doctor: updated, phone: account?.phone ?? "" });
 }

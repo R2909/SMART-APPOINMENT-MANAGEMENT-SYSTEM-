@@ -43,6 +43,13 @@ export function createStaticUserRepository(): UserRepository {
       else delete user.phone;
     },
 
+    async updateDisplayName(userId, name): Promise<void> {
+      const user = getStore().users.find((item) => item.id === userId);
+      if (!user) return;
+      const trimmed = name.trim();
+      if (trimmed) user.name = trimmed;
+    },
+
     async updatePasswordHash(userId, passwordHash): Promise<void> {
       const user = getStore().users.find((item) => item.id === userId);
       if (!user) return;
