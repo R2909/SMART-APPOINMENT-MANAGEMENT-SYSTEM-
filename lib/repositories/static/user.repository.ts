@@ -18,6 +18,10 @@ export function createStaticUserRepository(): UserRepository {
       return getStore().users.find((user) => user.id === userId);
     },
 
+    async findByIdForWorker(userId): Promise<UserAccount | undefined> {
+      return getStore().users.find((user) => user.id === userId);
+    },
+
     async list(): Promise<UserAccount[]> {
       return [...getStore().users];
     },

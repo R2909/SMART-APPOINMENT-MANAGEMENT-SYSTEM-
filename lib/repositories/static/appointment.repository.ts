@@ -51,6 +51,10 @@ export function createStaticAppointmentRepository(): AppointmentRepository {
       return [...getStore().appointments];
     },
 
+    async listAllForWorker(): Promise<Appointment[]> {
+      return [...getStore().appointments];
+    },
+
     async listActiveByDoctor(doctorId): Promise<Appointment[]> {
       const now = new Date();
       return getStore().appointments.filter(

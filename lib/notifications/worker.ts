@@ -204,7 +204,7 @@ export async function enqueueDueReminders(
   const repos = getRepositories();
   const now = options.now ?? new Date();
   const nowIso = now.toISOString();
-  const appointments = await repos.appointments.listAll();
+  const appointments = await repos.appointments.listAllForWorker();
   let enqueued = 0;
   let skippedOptOut = 0;
 
@@ -225,7 +225,7 @@ export async function enqueueDueReminders(
     if (await repos.notifications.findByDedupeKey(dedupeKey)) continue;
 
     if (appointment.patientId) {
-      const patient = await repos.users.findById(appointment.patientId);
+      const patient = await repos.users.findByIdForWorker(appointment.patientId);
       if (patient?.reminderOptOut) {
         skippedOptOut += 1;
         continue;

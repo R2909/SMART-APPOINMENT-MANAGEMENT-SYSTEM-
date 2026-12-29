@@ -110,6 +110,18 @@ export function createSupabaseAppointmentRepository(
       return ((data ?? []) as Row[]).map(toAppointment);
     },
 
+    async listAllForWorker(): Promise<Appointment[]> {
+      // Cron has no user session; anon requests are denied by table grants
+      // (0005_rls.sql: appointments has SELECT for authenticated only).
+      const supabase = createAdminClient();
+      const { data, error } = await supabase
+        .from("appointments")
+        .select("*")
+        .order("start_at", { ascending: false });
+      if (error) mapRpcError(error);
+      return ((data ?? []) as Row[]).map(toAppointment);
+    },
+
     async listActiveByDoctor(doctorId): Promise<Appointment[]> {
       const supabase = await createClient();
       // Mirror private.blocks_slot(status, expires_at): a stale pending hold no

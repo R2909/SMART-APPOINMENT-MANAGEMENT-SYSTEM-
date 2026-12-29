@@ -137,6 +137,12 @@ export interface AppointmentRepository {
   listByPatient(patientId: string): Promise<Appointment[]>;
   listByDoctor(doctorId: string): Promise<Appointment[]>;
   listAll(): Promise<Appointment[]>;
+  /**
+   * Same rows as `listAll`, for trusted background jobs (cron worker) that
+   * run without a user session. Supabase uses the service-role client; never
+   * call this from a user-facing request path.
+   */
+  listAllForWorker(): Promise<Appointment[]>;
   /** Appointments that still occupy the doctor's calendar (excludes cancelled). */
   listActiveByDoctor(doctorId: string): Promise<Appointment[]>;
   /**
@@ -161,6 +167,11 @@ export interface AppointmentRepository {
 export interface UserRepository {
   findByEmail(email: string): Promise<UserAccount | undefined>;
   findById(userId: string): Promise<UserAccount | undefined>;
+  /**
+   * Same lookup as `findById`, for trusted background jobs (cron worker) that
+   * run without a user session. Supabase uses the service-role client.
+   */
+  findByIdForWorker(userId: string): Promise<UserAccount | undefined>;
   list(): Promise<UserAccount[]>;
   create(user: UserAccount): Promise<UserAccount>;
   findDemoByRole(role: Role): Promise<UserAccount | undefined>;

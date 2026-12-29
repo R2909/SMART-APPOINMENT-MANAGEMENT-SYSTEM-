@@ -46,6 +46,20 @@ export function createSupabaseUserRepository(): UserRepository {
       return toUserAccount(data as Row, doctorIdFromRow(data as Row));
     },
 
+    async findByIdForWorker(userId): Promise<UserAccount | undefined> {
+      // Cron has no user session; profiles has SELECT for authenticated only
+      // (0005_rls.sql), so the reminder opt-out lookup needs service_role.
+      const supabase = createAdminClient();
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(PROFILE_SELECT)
+        .eq("id", userId)
+        .maybeSingle();
+      if (error) fail();
+      if (!data) return undefined;
+      return toUserAccount(data as Row, doctorIdFromRow(data as Row));
+    },
+
     async list(): Promise<UserAccount[]> {
       const supabase = await createClient();
       const { data, error } = await supabase
