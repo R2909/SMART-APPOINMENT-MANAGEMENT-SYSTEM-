@@ -711,10 +711,16 @@ export const messages: Record<string, Translation> = {
     en: "Outbox report",
     tr: "Giden kutusu raporu",
   },
-  "نزّل تقارير CSV للمواعيد وصندوق الصادر ضمن نطاق تاريخي. متاحة للإدارة فقط.":
+  "تقرير الكتالوج": { en: "Catalog report", tr: "Katalog raporu" },
+  "يصدّر شجرة الكتالوج (الأقسام ← الأطباء ← الخدمات) مع ملخّص مجمّع لكل عقدة بصيغة CSV.":
     {
-      en: "Download CSV reports for appointments and outbox within a date range. Admin only.",
-      tr: "Randevular ve giden kutusu için tarih aralığında CSV raporları indirin. Yalnızca yöneticiler.",
+      en: "Exports the catalog tree (departments ← doctors ← services) with a composite summary for each node as CSV.",
+      tr: "Katalog ağacını (bölümler ← doktorlar ← hizmetler) her düğüm için bileşik özetle birlikte CSV olarak dışa aktarır.",
+    },
+  "نزّل تقارير CSV للمواعيد وصندوق الصادر ضمن نطاق تاريخي، وتقرير الكتالوج الكامل. متاحة للإدارة فقط.":
+    {
+      en: "Download CSV reports for appointments and outbox within a date range, and the full catalog report. Admin only.",
+      tr: "Randevular ve giden kutusu için tarih aralığında, ayrıca katalog raporunun tamamını CSV olarak indirin. Yalnızca yöneticiler.",
     },
   "تصدير المواعيد ضمن نطاق التاريخ المحدد بصيغة CSV.": {
     en: "Export appointments within the selected date range as CSV.",
@@ -727,10 +733,10 @@ export const messages: Record<string, Translation> = {
   "من تاريخ": { en: "From date", tr: "Başlangıç tarihi" },
   "إلى تاريخ": { en: "To date", tr: "Bitiş tarihi" },
   "تنزيل CSV": { en: "Download CSV", tr: "CSV indir" },
-  "يشمل النطاق تاريخي البداية والنهاية (شاملًا)، بتوقيت المركز. إن تُرك الحقلان فارغين يُستخدم آخر 30 يومًا. ملفات CSV بترميز UTF-8 ومتاحة للإدارة فقط.":
+  "يسري النطاق الزمني على تقريري المواعيد وصندوق الصادر فقط، ويشمل تاريخي البداية والنهاية (شاملًا) بتوقيت المركز؛ إن تُرك الحقلان فارغين يُستخدم آخر 30 يومًا. يُصدَّر تقرير الكتالوج دائمًا كلقطة حالية للشجرة. ملفات CSV بترميز UTF-8 ومتاحة للإدارة فقط.":
     {
-      en: "The range includes both the start and end dates (inclusive), in clinic time. Leave both fields empty to use the last 30 days. CSV files are UTF-8 encoded and available to admins only.",
-      tr: "Aralık, başlangıç ve bitiş tarihlerini (dahil) klinik saat dilimine göre kapsar. İki alanı da boş bırakırsanız son 30 gün kullanılır. CSV dosyaları UTF-8 kodludur ve yalnızca yöneticilere açıktır.",
+      en: "The date range applies to the appointments and outbox reports only, and includes both the start and end dates (inclusive) in clinic time; leave both fields empty to use the last 30 days. The catalog report is always exported as a current snapshot of the tree. CSV files are UTF-8 encoded and available to admins only.",
+      tr: "Tarih aralığı yalnızca randevu ve giden kutusu raporları için geçerlidir ve klinik saat dilimine göre başlangıç ve bitiş tarihlerini (dahil) kapsar; iki alanı da boş bırakırsanız son 30 gün kullanılır. Katalog raporu her zaman ağacın güncel anlık görüntüsü olarak dışa aktarılır. CSV dosyaları UTF-8 kodludur ve yalnızca yöneticilere açıktır.",
     },
   "تفاصيل": { en: "Details", tr: "Ayrıntılar" },
   "إدارة المواعيد": { en: "Manage appointments", tr: "Randevuları yönet" },

@@ -30,7 +30,7 @@ export default async function AdminReportsPage() {
         eyebrow={t("إدارة")}
         title={t("التقارير")}
         description={t(
-          "نزّل تقارير CSV للمواعيد وصندوق الصادر ضمن نطاق تاريخي. متاحة للإدارة فقط.",
+          "نزّل تقارير CSV للمواعيد وصندوق الصادر ضمن نطاق تاريخي، وتقرير الكتالوج الكامل. متاحة للإدارة فقط.",
         )}
       />
 
@@ -120,11 +120,32 @@ export default async function AdminReportsPage() {
             </form>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="pt-5">
+            <h2 className="text-lg font-bold">{t("تقرير الكتالوج")}</h2>
+            <p className="mt-1 mb-4 text-sm leading-7 text-muted-foreground">
+              {t(
+                "يصدّر شجرة الكتالوج (الأقسام ← الأطباء ← الخدمات) مع ملخّص مجمّع لكل عقدة بصيغة CSV.",
+              )}
+            </p>
+            <form
+              method="get"
+              action="/api/admin/reports/catalog"
+              className="space-y-4"
+            >
+              <Button type="submit">
+                <Download className="size-4" />
+                {t("تنزيل CSV")}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       </div>
 
       <p className="mt-4 rounded-xl border border-border bg-card p-3 text-xs leading-6 text-muted-foreground">
         {t(
-          "يشمل النطاق تاريخي البداية والنهاية (شاملًا)، بتوقيت المركز. إن تُرك الحقلان فارغين يُستخدم آخر 30 يومًا. ملفات CSV بترميز UTF-8 ومتاحة للإدارة فقط.",
+          "يسري النطاق الزمني على تقريري المواعيد وصندوق الصادر فقط، ويشمل تاريخي البداية والنهاية (شاملًا) بتوقيت المركز؛ إن تُرك الحقلان فارغين يُستخدم آخر 30 يومًا. يُصدَّر تقرير الكتالوج دائمًا كلقطة حالية للشجرة. ملفات CSV بترميز UTF-8 ومتاحة للإدارة فقط.",
         )}
       </p>
     </div>

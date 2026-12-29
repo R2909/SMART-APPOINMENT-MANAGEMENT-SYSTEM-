@@ -44,6 +44,54 @@ async function generateOk(
   return result.data;
 }
 
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (quoted) {
+      if (char === '"') {
+        if (line[index + 1] === '"') {
+          current += '"';
+          index += 1;
+        } else {
+          quoted = false;
+        }
+      } else {
+        current += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ",") {
+      cells.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current);
+  return cells;
+}
+
+function parseReportRows(csv: string): Record<string, string>[] {
+  const lines = csv
+    .replace(/^\uFEFF/, "")
+    .split("\r\n")
+    .filter((line) => line.length > 0);
+  const [headerLine, ...dataLines] = lines;
+  if (!headerLine) return [];
+  const headers = splitCsvLine(headerLine);
+  return dataLines.map((line) => {
+    const cells = splitCsvLine(line);
+    const row: Record<string, string> = {};
+    headers.forEach((header, index) => {
+      row[header] = cells[index] ?? "";
+    });
+    return row;
+  });
+}
+
 beforeEach(() => {
   resetStore();
   resetContainer();
@@ -178,9 +226,213 @@ describe("Admin reports — outbox CSV", () => {
   });
 });
 
+describe("Admin reports — catalog CSV", () => {
+  const CATALOG_HEADER =
+    "level,kind,id,name,parent_id,is_active,doctors,service_offers,active_service_offers,total_duration_min";
+
+  function expectedCatalogNodeCount(): number {
+    const store = getStore();
+    const departmentIds = new Set(store.departments.map((item) => item.id));
+    const serviceIds = new Set(store.services.map((item) => item.id));
+    const doctorIds = new Set(
+      store.doctors
+        .filter((doctor) => departmentIds.has(doctor.departmentId))
+        .map((doctor) => doctor.id),
+    );
+    const linkKeys = new Set(
+      store.doctorServices
+        .filter(
+          (link) =>
+            doctorIds.has(link.doctorId) && serviceIds.has(link.serviceId),
+        )
+        .map((link) => `${link.doctorId}:${link.serviceId}`),
+    );
+    return store.departments.length + doctorIds.size + linkKeys.size;
+  }
+
+  it("emits a depth-first catalog CSV with header, known seed rows, and rollups", async () => {
+    const today = todayKey();
+    const report = await generateOk("catalog", {});
+
+    expect(report.filename).toBe(`catalog-${today}.csv`);
+    expect(report.contentType).toBe("text/csv; charset=utf-8");
+    expect(report.csv.startsWith("\uFEFF")).toBe(true);
+    expect(report.csv).toContain(`${CATALOG_HEADER}\r\n`);
+    expect(report.rowCount).toBe(expectedCatalogNodeCount());
+    expect(report.rowCount).toBeGreaterThan(0);
+
+    const rows = parseReportRows(report.csv);
+    expect(rows).toHaveLength(report.rowCount);
+    expect(rows.some((row) => row.kind === "department")).toBe(true);
+    expect(rows.some((row) => row.kind === "doctor")).toBe(true);
+    expect(rows.some((row) => row.kind === "service")).toBe(true);
+
+    const dep1 = rows.find(
+      (row) => row.kind === "department" && row.id === "dep1",
+    );
+    expect(dep1).toEqual({
+      level: "0",
+      kind: "department",
+      id: "dep1",
+      name: "القلق والاضطرابات المرتبطة به",
+      parent_id: "",
+      is_active: "true",
+      doctors: "2",
+      service_offers: "6",
+      active_service_offers: "6",
+      total_duration_min: "320",
+    });
+
+    const d1 = rows.find((row) => row.kind === "doctor" && row.id === "d1");
+    expect(d1?.level).toBe("1");
+    expect(d1?.parent_id).toBe("dep1");
+    expect(d1?.doctors).toBe("1");
+    expect(d1?.service_offers).toBe("3");
+    expect(d1?.active_service_offers).toBe("3");
+    expect(d1?.total_duration_min).toBe("130");
+
+    const s1 = rows.find(
+      (row) =>
+        row.kind === "service" && row.id === "s1" && row.parent_id === "d1",
+    );
+    expect(s1?.level).toBe("2");
+    expect(s1?.service_offers).toBe("1");
+    expect(s1?.active_service_offers).toBe("1");
+    expect(s1?.total_duration_min).toBe("50");
+  });
+
+  it("rolls department and doctor rows up from their child rows", async () => {
+    const report = await generateOk("catalog", {});
+    const rows = parseReportRows(report.csv);
+
+    const childrenByParent = new Map<string, Record<string, string>[]>();
+    for (const row of rows) {
+      if (!row.parent_id) continue;
+      const list = childrenByParent.get(row.parent_id) ?? [];
+      list.push(row);
+      childrenByParent.set(row.parent_id, list);
+    }
+
+    const departments = rows.filter((row) => row.kind === "department");
+    expect(departments).toHaveLength(getStore().departments.length);
+    for (const department of departments) {
+      expect(department.level).toBe("0");
+      expect(department.parent_id).toBe("");
+      const children = childrenByParent.get(department.id) ?? [];
+      expect(children.every((child) => child.kind === "doctor")).toBe(true);
+      expect(Number(department.doctors)).toBe(
+        children.reduce((sum, child) => sum + Number(child.doctors), 0),
+      );
+      expect(Number(department.service_offers)).toBe(
+        children.reduce((sum, child) => sum + Number(child.service_offers), 0),
+      );
+      expect(Number(department.active_service_offers)).toBe(
+        children.reduce(
+          (sum, child) => sum + Number(child.active_service_offers),
+          0,
+        ),
+      );
+      expect(Number(department.total_duration_min)).toBe(
+        children.reduce(
+          (sum, child) => sum + Number(child.total_duration_min),
+          0,
+        ),
+      );
+    }
+
+    const doctors = rows.filter((row) => row.kind === "doctor");
+    for (const doctor of doctors) {
+      expect(doctor.level).toBe("1");
+      expect(doctor.doctors).toBe("1");
+      const leaves = childrenByParent.get(doctor.id) ?? [];
+      expect(leaves.every((leaf) => leaf.kind === "service")).toBe(true);
+      expect(Number(doctor.service_offers)).toBe(leaves.length);
+      expect(Number(doctor.active_service_offers)).toBe(
+        leaves.filter((leaf) => leaf.is_active === "true").length,
+      );
+      expect(Number(doctor.total_duration_min)).toBe(
+        leaves.reduce(
+          (sum, leaf) => sum + Number(leaf.total_duration_min),
+          0,
+        ),
+      );
+    }
+  });
+
+  it("is not filtered by the date range and stamps the snapshot end date", async () => {
+    const full = await generateOk("catalog", {
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+    const narrow = await generateOk("catalog", {
+      from: "2020-01-01",
+      to: "2020-01-02",
+    });
+
+    expect(narrow.rowCount).toBe(full.rowCount);
+    expect(narrow.csv).toBe(full.csv);
+    expect(narrow.filename).toBe("catalog-2020-01-02.csv");
+    expect(full.filename).toBe("catalog-2026-12-31.csv");
+  });
+
+  it("includes inactive doctors and services with is_active=false", async () => {
+    const store = getStore();
+    const doctor = store.doctors.find((item) => item.id === "d2");
+    const service = store.services.find((item) => item.id === "s3");
+    if (!doctor || !service) throw new Error("seed records missing");
+    doctor.isActive = false;
+    service.isActive = false;
+
+    const report = await generateOk("catalog", {});
+    const rows = parseReportRows(report.csv);
+
+    const doctorRow = rows.find(
+      (row) => row.kind === "doctor" && row.id === "d2",
+    );
+    expect(doctorRow?.is_active).toBe("false");
+    const serviceRow = rows.find(
+      (row) => row.kind === "service" && row.id === "s3",
+    );
+    expect(serviceRow?.is_active).toBe("false");
+    expect(serviceRow?.active_service_offers).toBe("0");
+
+    // d3 offers s2 (active), s3 (inactive), s4 (active).
+    const d3 = rows.find((row) => row.kind === "doctor" && row.id === "d3");
+    expect(d3?.service_offers).toBe("3");
+    expect(d3?.active_service_offers).toBe("2");
+    const dep3 = rows.find(
+      (row) => row.kind === "department" && row.id === "dep3",
+    );
+    expect(dep3?.service_offers).toBe("3");
+    expect(dep3?.active_service_offers).toBe("2");
+
+    // Inactive doctor d2 is still present and counted in dep1's rollup.
+    const dep1 = rows.find(
+      (row) => row.kind === "department" && row.id === "dep1",
+    );
+    expect(dep1?.doctors).toBe("2");
+    expect(dep1?.service_offers).toBe("6");
+  });
+
+  it("rejects non-admin actors and unauthenticated callers", async () => {
+    for (const actor of [patient, doctor]) {
+      const forbidden = await generateAdminReport("catalog", {}, actor);
+      expect(forbidden.ok).toBe(false);
+      if (!forbidden.ok) {
+        expect(forbidden.error.code).toBe("FORBIDDEN");
+      }
+    }
+    const unauthenticated = await generateAdminReport("catalog", {}, null);
+    expect(unauthenticated.ok).toBe(false);
+    if (!unauthenticated.ok) {
+      expect(unauthenticated.error.code).toBe("UNAUTHENTICATED");
+    }
+  });
+});
+
 describe("Admin reports — authorization, kinds, and filters", () => {
   it("exposes the supported report kinds", () => {
-    expect(REPORT_KINDS).toEqual(["appointments", "outbox"]);
+    expect(REPORT_KINDS).toEqual(["appointments", "outbox", "catalog"]);
   });
 
   it("rejects unauthenticated and non-admin actors before touching reports", async () => {

@@ -89,6 +89,35 @@ describe("GET /api/admin/reports/[report]", () => {
     expect(await bad.json()).toEqual({ error: "INVALID_INPUT" });
   });
 
+  it("serves the catalog report as a CSV attachment for admins", async () => {
+    mockedGetSession.mockResolvedValue(admin);
+    const today = todayKey();
+    const response = await callRoute(
+      "catalog",
+      `?from=${addDaysKey(today, -10)}&to=${today}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/csv; charset=utf-8",
+    );
+    expect(response.headers.get("content-disposition")).toBe(
+      `attachment; filename="catalog-${today}.csv"`,
+    );
+    const text = await response.text();
+    expect(text).toContain(
+      "level,kind,id,name,parent_id,is_active,doctors,service_offers,active_service_offers,total_duration_min\r\n",
+    );
+    expect(text).toContain("department,dep1");
+  });
+
+  it("returns 403 for non-admin catalog report callers", async () => {
+    mockedGetSession.mockResolvedValue(patient);
+    const response = await callRoute("catalog");
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "FORBIDDEN" });
+  });
+
   it("returns 401 for unauthenticated callers", async () => {
     mockedGetSession.mockResolvedValue(null);
     const response = await callRoute("appointments");
