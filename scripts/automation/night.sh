@@ -10,10 +10,37 @@ JQ="${JQ_BIN:-$(command -v jq || echo /opt/anaconda3/bin/jq)}"
 NODE="${NODE_BIN:-$(command -v node || echo /usr/local/bin/node)}"
 export TZ="Asia/Riyadh"
 export GIT_TERMINAL_PROMPT=0
+# A phase record is refused when it is written more than this many minutes
+# before the phase's scheduled slot (guards against pre-seeded future rows).
+SLOT_EARLY_TOLERANCE_MIN_RAW="${SLOT_EARLY_TOLERANCE_MIN:-5}"
+case "$SLOT_EARLY_TOLERANCE_MIN_RAW" in
+  ''|*[!0-9]*) SLOT_EARLY_TOLERANCE_MIN=5 ;;
+  *) SLOT_EARLY_TOLERANCE_MIN=$((10#$SLOT_EARLY_TOLERANCE_MIN_RAW)) ;;
+esac
+
+# Clock abstraction: NIGHT_NOW_EPOCH pins "now" so tests can simulate any
+# instant deterministically; otherwise the real wall clock is used.
+now_epoch() { echo "${NIGHT_NOW_EPOCH:-$(date +%s)}"; }
 
 # BSD (macOS) and GNU (CI/Linux) compatible helpers.
 portable_yesterday() {
   date -v-1d +%F 2>/dev/null || date -d 'yesterday' +%F
+}
+
+portable_tomorrow() {
+  date -v+1d +%F 2>/dev/null || date -d 'tomorrow' +%F
+}
+
+epoch_of_local() { # "YYYY-MM-DD HH:MM" (Asia/Riyadh) -> epoch seconds
+  date -j -f "%Y-%m-%d %H:%M" "$1" +%s 2>/dev/null || date -d "$1" +%s 2>/dev/null || echo ""
+}
+
+epoch_hhmm() { # epoch seconds -> HH:MM in Asia/Riyadh
+  date -r "$1" +%H:%M 2>/dev/null || date -d "@$1" +%H:%M 2>/dev/null || echo ""
+}
+
+epoch_day() { # epoch seconds -> YYYY-MM-DD in Asia/Riyadh
+  date -r "$1" +%F 2>/dev/null || date -d "@$1" +%F 2>/dev/null || echo ""
 }
 
 run_with_timeout() { # seconds command...
@@ -54,9 +81,11 @@ file_mtime() {
 }
 
 night_date() {
-  local h
-  h=$((10#$(date +%H)))
-  if [ "$h" -lt 4 ]; then portable_yesterday; else date +%F; fi
+  local now_e h
+  now_e="$(now_epoch)"
+  h=$((10#$(epoch_hhmm "$now_e" | cut -d: -f1)))
+  # Asia/Riyadh has no DST, so a fixed 86400s step is exact.
+  if [ "$h" -lt 4 ]; then epoch_day "$((now_e - 86400))"; else epoch_day "$now_e"; fi
 }
 
 DATE="$(night_date)"
@@ -110,7 +139,7 @@ cmd_date() {
   # does not exist but yesterday's does, use yesterday.
   if [ "${1:-}" = "--active" ] && [ ! -f "$STATE" ]; then
     local yesterday
-    yesterday="$(portable_yesterday)"
+    yesterday="$(epoch_day "$(( $(now_epoch) - 86400 ))")"
     if [ -f "$NIGHTS/$yesterday.json" ]; then
       echo "$yesterday"
       return 0
@@ -125,7 +154,18 @@ record() { # phase status note
     done|partial|blocked|skipped) ;;
     *) echo "phase-done: invalid status '$2'" >&2; return 1 ;;
   esac
-  state_write --arg p "$1" --arg s "$2" --arg n "$3" --arg t "$(date +%H:%M)" \
+  local slot_epoch now_e sched slot_label
+  now_e="$(now_epoch)"
+  slot_epoch="$(phase_slot_epoch "$1")"
+  if [ -n "$slot_epoch" ]; then
+    if [ $((now_e + SLOT_EARLY_TOLERANCE_MIN * 60)) -lt "$slot_epoch" ]; then
+      sched="$(phase_schedule "$1")"
+      slot_label="$(printf '%02d:%02d' $((sched / 60)) $((sched % 60)))"
+      echo "phase-done: '$1' slot is $slot_label — refusing to record before its slot" >&2
+      return 1
+    fi
+  fi
+  state_write --arg p "$1" --arg s "$2" --arg n "$3" --arg t "$(epoch_hhmm "$now_e")" \
     '.phases[$p] = {status: $s, at: $t, note: $n}' \
     && echo "phase-done: $1 $2"
 }
@@ -152,14 +192,32 @@ phase_schedule() {
   esac
 }
 
-phase_on_time() { # phase -> 0 ok, 1 late/outside window
-  local phase="$1" sched now_min h m late
+# Epoch seconds of the phase's slot for the active night ($DATE, Asia/Riyadh).
+# Slots >= 20:00 fall on $DATE; post-midnight slots (qa/review/release/recap)
+# on the day after $DATE. Anchoring to $DATE (not the wall clock) keeps the
+# post-midnight pipeline correct when night_date() returns yesterday.
+# Empty output for phases with no scheduled slot (no guard).
+phase_slot_epoch() {
+  local phase="$1" sched base
   sched="$(phase_schedule "$phase")"
   [ -z "$sched" ] && return 0
-  h="$(date +%H)"
-  m="$(date +%M)"
-  h=$((10#$h))
-  m=$((10#$m))
+  base="$(epoch_of_local "$DATE 00:00")"
+  [ -n "$base" ] || return 0
+  if [ "$sched" -ge 1200 ]; then
+    echo $((base + sched * 60))
+  else
+    echo $((base + (1440 + sched) * 60))
+  fi
+}
+
+phase_on_time() { # phase -> 0 ok, 1 late/outside window
+  local phase="$1" sched now_min h m late now_hhmm
+  sched="$(phase_schedule "$phase")"
+  [ -z "$sched" ] && return 0
+  now_hhmm="$(epoch_hhmm "$(now_epoch)")"
+  [ -n "$now_hhmm" ] || return 0
+  h=$((10#${now_hhmm%%:*}))
+  m=$((10#${now_hhmm##*:}))
   now_min=$((h * 60 + m))
 
   # Outside the nightly window (04:00-19:59): never start new work.
@@ -195,7 +253,7 @@ cmd_phase_start() {
   if ! mkdir "$LOCK" 2>/dev/null; then
     local owner age
     owner="$(lock_owner)"
-    age=$(( $(date +%s) - $(file_mtime "$LOCK") ))
+    age=$(( $(now_epoch) - $(file_mtime "$LOCK") ))
     if [ "$owner" = "$phase" ]; then
       echo "phase-start: $phase already holds the lock"
       return 0
@@ -222,6 +280,62 @@ cmd_release() { # phase
   true
 }
 
+# Drop state phase rows whose `at` lies in the future for the current night
+# (hour < 12 means the next calendar day). Pre-seeded rows must not masquerade
+# as completed phases. Requires an existing state file.
+sanitize_future_rows() {
+  [ -f "$STATE" ] || return 0
+  local base now_e phase at hh mm offset row_epoch
+  base="$(epoch_of_local "$DATE 00:00")"
+  [ -n "$base" ] || return 0
+  now_e="$(now_epoch)"
+  while IFS=$'\t' read -r phase at; do
+    [ -n "$phase" ] || continue
+    case "$at" in
+      [0-9][0-9]:[0-9][0-9]) ;;
+      *) continue ;;
+    esac
+    hh=$((10#${at%%:*}))
+    mm=$((10#${at##*:}))
+    if [ "$hh" -ge 24 ] || [ "$mm" -ge 60 ]; then continue; fi
+    # Hour < 12 belongs to the morning after $DATE (post-midnight phase).
+    offset=$(( (1440 + hh * 60 + mm) * 60 ))
+    if [ "$hh" -ge 12 ]; then offset=$(( (hh * 60 + mm) * 60 )); fi
+    row_epoch=$((base + offset))
+    if [ "$row_epoch" -gt "$now_e" ]; then
+      if state_write --arg p "$phase" 'del(.phases[$p])'; then
+        echo "night.sh: dropped future phase row '$phase' [$at]"
+      fi
+    fi
+  done < <("$JQ" -r '.phases // {} | to_entries[] | "\(.key)\t\(.value.at // "")"' "$STATE" 2>/dev/null)
+  return 0
+}
+
+# Run a github-sync subcommand, log its combined output, and retry once (2s)
+# on a non-zero exit or a transient failure marker in the output.
+# Leaves the last output in GITHUB_SYNC_OUT and both attempts' output combined
+# in GITHUB_SYNC_OUT_ALL (for marker inspection across retries).
+run_github_sync() { # subcmd -> 0 ok, 1 failed
+  local sub="$1" out rc attempt=1
+  GITHUB_SYNC_OUT_ALL=""
+  while [ "$attempt" -le 2 ]; do
+    out="$(bash "$SCRIPT_DIR/github-sync.sh" "$sub" 2>&1)"
+    rc=$?
+    GITHUB_SYNC_OUT="$out"
+    GITHUB_SYNC_OUT_ALL="${GITHUB_SYNC_OUT_ALL}${out}"$'\n'
+    printf '%s\n' "$out" >> "$LOGS/prep-$DATE.log"
+    if [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -Eiq 'failed|connection reset|read: connection|timed out|rate limit'; then
+      return 0
+    fi
+    if [ "$attempt" -lt 2 ]; then
+      echo "prep: github-sync $sub failed (rc=$rc) — retrying once in 2s" >> "$LOGS/prep-$DATE.log"
+      sleep 2
+    fi
+    attempt=$((attempt + 1))
+  done
+  return 1
+}
+
 cmd_prep() {
   need_guard
   probe_write || { record prep blocked "worktree is read-only"; exit 78; }
@@ -229,11 +343,19 @@ cmd_prep() {
   init_state
   local note="" status="done"
 
+  # Pre-seeded future phase rows must not survive into the night's record.
+  local sanitized
+  sanitized="$(sanitize_future_rows)"
+  if [ -n "$sanitized" ]; then
+    echo "$sanitized"
+    printf '%s\n' "$sanitized" >> "$LOGS/prep-$DATE.log"
+  fi
+
   # a release still running must keep its lock
   if [ -d "$LOCK" ]; then
     local owner age
     owner="$(lock_owner)"
-    age=$(( $(date +%s) - $(file_mtime "$LOCK") ))
+    age=$(( $(now_epoch) - $(file_mtime "$LOCK") ))
     if [ "$age" -lt 5400 ] && [ "$owner" != "prep" ]; then
       echo "prep: busy — phase '$owner' is still running (${age}s); skipping prep" >&2
       exit 75
@@ -285,13 +407,22 @@ cmd_prep() {
     fi
   fi
 
-  local lab="ok" ms="ok" prj="ok" sync="ok"
-  bash "$SCRIPT_DIR/github-sync.sh" labels >>"$LOGS/prep-$DATE.log" 2>&1 || { lab="failed"; status="partial"; }
-  bash "$SCRIPT_DIR/github-sync.sh" milestone >>"$LOGS/prep-$DATE.log" 2>&1 || { ms="failed"; status="partial"; }
-  bash "$SCRIPT_DIR/github-sync.sh" project >>"$LOGS/prep-$DATE.log" 2>&1 || { prj="scope-missing"; status="partial"; }
-  bash "$SCRIPT_DIR/github-sync.sh" issue-sync >>"$LOGS/prep-$DATE.log" 2>&1 || { sync="failed"; status="partial"; }
+  local lab="ok" ms="ok" prj="ok" sync="ok" failures=0 marker=""
+  if ! run_github_sync labels; then lab="failed"; status="partial"; failures=$((failures + 1)); fi
+  if ! run_github_sync milestone; then ms="failed"; status="partial"; failures=$((failures + 1)); fi
+  if ! run_github_sync project; then
+    if printf '%s\n' "$GITHUB_SYNC_OUT_ALL" | grep -q 'PROJECT_SCOPE_MISSING'; then
+      prj="scope-missing"
+      marker=" marker=PROJECT_SCOPE_MISSING"
+    else
+      prj="failed"
+    fi
+    status="partial"; failures=$((failures + 1))
+  fi
+  if ! run_github_sync issue-sync; then sync="failed"; status="partial"; failures=$((failures + 1)); fi
+  echo "prep: github-sync results labels=$lab milestone=$ms project=$prj sync=$sync failures=$failures" >> "$LOGS/prep-$DATE.log"
 
-  record prep "$status" "${note}labels=$lab milestone=$ms project=$prj sync=$sync"
+  record prep "$status" "${note}labels=$lab milestone=$ms project=$prj sync=$sync github_failures=$failures$marker"
   echo "prep: ready ($status)"
 }
 
@@ -338,19 +469,31 @@ cmd_closeout() {
   if [ -n "$("$GIT" status --porcelain 2>/dev/null)" ]; then
     record release blocked "dirty tree not released; carry to next prep"
   fi
-  echo "closeout: $(date +%H:%M)"
+  echo "closeout: $(epoch_hhmm "$(now_epoch)")"
 }
 
 case "${1:-}" in
   prep) cmd_prep ;;
+  sanitize) sanitize_future_rows ;;
   date) shift; cmd_date "$@" ;;
   phase-start) shift; cmd_phase_start "$@" ;;
-  phase-done) shift; record "$1" "${2:-done}" "${3:-}" && cmd_release "$1" ;;
+  phase-done)
+    shift
+    # A refused record must still release the caller's lock (otherwise a
+    # pre-slot call wedges the pipeline) while preserving exit code 1.
+    if record "$1" "${2:-done}" "${3:-}"; then
+      cmd_release "$1"
+    else
+      rc=$?
+      cmd_release "$1"
+      exit "$rc"
+    fi
+    ;;
   release) shift; cmd_release "$@" ;;
   heartbeat) cmd_heartbeat ;;
   summary) cmd_summary ;;
   closeout) cmd_closeout ;;
   issue-add) shift; cmd_issue_add "$@" ;;
   set-pr) shift; cmd_set_pr "$@" ;;
-  *) echo "usage: night.sh {prep|date [--active]|phase-start <phase>|phase-done <phase> <status> <note>|release <phase>|heartbeat|summary|closeout|issue-add <n>|set-pr <n>}"; exit 1 ;;
+  *) echo "usage: night.sh {prep|sanitize|date [--active]|phase-start <phase>|phase-done <phase> <status> <note>|release <phase>|heartbeat|summary|closeout|issue-add <n>|set-pr <n>}"; exit 1 ;;
 esac

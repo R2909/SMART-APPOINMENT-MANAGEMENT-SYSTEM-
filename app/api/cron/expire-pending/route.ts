@@ -13,7 +13,8 @@ import { sweepExpiredPendingAppointments } from "@/lib/services/expiry";
  *   503 { error: "cron_not_configured" } CRON_SECRET unset
  *   503 { error: "sweep_failed" }        RPC/DB failure (never the DB message)
  *
- * Scheduled every 10 minutes by `vercel.json`. `force-dynamic` keeps it out of
+ * Scheduled daily at 00:00 UTC by `vercel.json`; frequent cadence for the 1h
+ * reminder window is tracked in #61. `force-dynamic` keeps it out of
  * any static optimisation; `runtime = "nodejs"` is required for node:crypto and
  * the service-role Supabase client.
  */
