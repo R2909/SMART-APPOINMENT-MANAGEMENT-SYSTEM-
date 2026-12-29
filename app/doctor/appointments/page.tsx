@@ -320,13 +320,13 @@ export default async function DoctorAppointmentsPage({
                             page: result.page - 1,
                           })}
                         >
-                          <ChevronRight className="size-4 rtl:hidden" aria-hidden="true" />
-                          <ChevronLeft className="size-4 ltr:hidden" aria-hidden="true" />
+                          <ChevronLeft className="size-4 rtl:hidden" aria-hidden="true" />
+                          <ChevronRight className="size-4 ltr:hidden" aria-hidden="true" />
                           {t("السابق")}
                         </Link>
                       </Button>
                     ) : null}
-                    <span aria-live="polite">
+                    <span aria-current="page" className="tabular-nums">
                       {t("صفحة {page} من {totalPages}", {
                         page: result.page,
                         totalPages: result.totalPages,
@@ -341,8 +341,8 @@ export default async function DoctorAppointmentsPage({
                           })}
                         >
                           {t("التالي")}
-                          <ChevronLeft className="size-4 rtl:hidden" aria-hidden="true" />
-                          <ChevronRight className="size-4 ltr:hidden" aria-hidden="true" />
+                          <ChevronRight className="size-4 rtl:hidden" aria-hidden="true" />
+                          <ChevronLeft className="size-4 ltr:hidden" aria-hidden="true" />
                         </Link>
                       </Button>
                     ) : null}

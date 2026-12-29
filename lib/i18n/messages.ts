@@ -551,6 +551,28 @@ export const messages: Record<string, Translation> = {
     tr: "Sayfayı yenilemeyi deneyin. Verileriniz değişmedi.",
   },
 
+  // Patient notification inbox (#26)
+  "إشعاراتي": { en: "My notifications", tr: "Bildirimlerim" },
+  "سجلّ الإشعارات المرسلة إلى بريدك أو هاتفك وتنبيهاتك داخل التطبيق.": {
+    en: "History of the notifications sent to your email or phone and your in-app alerts.",
+    tr: "E-postanıza veya telefonunuza gönderilen bildirimlerin ve uygulama içi uyarılarınızın geçmişi.",
+  },
+  "لا توجد إشعارات بعد": {
+    en: "No notifications yet",
+    tr: "Henüz bildirim yok",
+  },
+  "ستظهر هنا الإشعارات المرتبطة بمواعيدك وحالة إرسالها.": {
+    en: "Notifications about your appointments and their delivery status will appear here.",
+    tr: "Randevularınızla ilgili bildirimler ve gönderim durumları burada görünecek.",
+  },
+  "العودة إلى حسابي": { en: "Back to my account", tr: "Hesabıma dön" },
+  "تعذّر الإرسال": { en: "Could not be sent", tr: "Gönderilemedi" },
+  "لم يُرسل": { en: "Not sent", tr: "Gönderilmedi" },
+  "التنقل بين صفحات الإشعارات": {
+    en: "Notification pages",
+    tr: "Bildirim sayfaları",
+  },
+
   // Assistant
   "مساعد سكينة": { en: "Sakina Assistant", tr: "Sakina Asistanı" },
   "إرشاد للحجز · لا يقدم تشخيصًا": {

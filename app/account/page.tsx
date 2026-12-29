@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  Bell,
   CalendarCheck2,
   CalendarClock,
   CalendarPlus,
@@ -78,12 +79,20 @@ export default async function AccountPage() {
         title={t("حسابي")}
         description={t("بيانات حسابك ومواعيدك في مكان واحد.")}
         actions={
-          <Button asChild>
-            <Link href="/book">
-              <CalendarPlus className="size-4" />
-              {t("حجز جديد")}
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href="/account/notifications">
+                <Bell className="size-4" aria-hidden="true" />
+                {t("إشعاراتي")}
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/book">
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                {t("حجز جديد")}
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -177,19 +186,25 @@ export default async function AccountPage() {
             <CardContent className="grid gap-2">
               <Button asChild variant="outline" className="justify-start">
                 <Link href="/appointments">
-                  <CalendarClock className="size-4" />
+                  <CalendarClock className="size-4" aria-hidden="true" />
                   {t("كل مواعيدي")}
                 </Link>
               </Button>
               <Button asChild variant="outline" className="justify-start">
+                <Link href="/account/notifications">
+                  <Bell className="size-4" aria-hidden="true" />
+                  {t("إشعاراتي")}
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="justify-start">
                 <Link href="/book">
-                  <CalendarPlus className="size-4" />
+                  <CalendarPlus className="size-4" aria-hidden="true" />
                   {t("حجز جديد")}
                 </Link>
               </Button>
               <Button asChild variant="outline" className="justify-start">
                 <Link href="/doctors">
-                  <Stethoscope className="size-4" />
+                  <Stethoscope className="size-4" aria-hidden="true" />
                   {t("تصفح الأطباء")}
                 </Link>
               </Button>

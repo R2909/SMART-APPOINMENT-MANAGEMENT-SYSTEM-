@@ -34,10 +34,33 @@ jobs:
       - name: Build
         run: npm run build
 
+  scripts:
+    name: Automation scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check shell scripts
+        run: |
+          set -euo pipefail
+          find scripts -name '*.sh' -type f -print0 | sort -z | while IFS= read -r -d '' f; do
+            bash -n "$f" || exit 1
+          done
+      - name: Shellcheck (errors only)
+        run: |
+          set -euo pipefail
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y shellcheck
+          fi
+          find scripts -name '*.sh' -type f -print0 | sort -z | xargs -0 -r shellcheck --severity=error
+
   # Stays skipped until VERCEL_ENABLED=true and the three secrets exist.
   deploy:
     name: Deploy to Vercel
-    needs: build
+    needs: [build, scripts]
     if: vars.VERCEL_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -362,7 +362,13 @@ export function localizeNotificationTemplate(
                 template === "appointment.reminder.24h" ||
                 template === "appointment.reminder.1h"
               ? "تذكير بالموعد"
-              : template;
+              : template === "appointment.completed"
+                ? "تم إكمال الموعد"
+                : template === "appointment.no_show"
+                  ? "تم تسجيل عدم الحضور"
+                  : template === "appointment.rejected"
+                    ? "تم رفض الطلب"
+                    : template;
   return translate(locale, key);
 }
 
