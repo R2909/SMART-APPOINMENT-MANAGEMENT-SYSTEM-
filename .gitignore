@@ -47,7 +47,6 @@ npm-debug.log*
 
 # Automation Daily runtime state
 .automation/
-.vercel/
 
 # local agent config symlinks
 .opencode
