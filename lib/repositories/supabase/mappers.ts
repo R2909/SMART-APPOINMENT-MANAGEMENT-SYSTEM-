@@ -192,6 +192,7 @@ export function toUserAccount(
     isGuest: boolean(row.is_guest),
     ...(doctorId ? { doctorId } : {}),
     ...(phone ? { phone } : {}),
+    ...(boolean(row.reminder_opt_out) ? { reminderOptOut: true } : {}),
     createdAt: iso(row.created_at),
   };
 }

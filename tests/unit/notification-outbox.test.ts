@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toNotificationRecord } from "@/lib/repositories/supabase/mappers";
+import {
+  toNotificationRecord,
+  toUserAccount,
+} from "@/lib/repositories/supabase/mappers";
 
 /**
  * H6: the outbox row must carry the patient's identity through both directions.
@@ -63,6 +66,28 @@ describe("toNotificationRecord (H6)", () => {
     expect(record.patientId).toBeUndefined();
     expect("patientId" in record).toBe(false);
     expect(record.appointmentId).toBe("a-1");
+  });
+});
+
+describe("toUserAccount reminder opt-out (0014)", () => {
+  const PROFILE = {
+    id: "u-1",
+    display_name: "مريضة",
+    email: "patient@example.com",
+    role: "patient",
+    is_guest: false,
+    created_at: "2026-12-11T09:00:00.000Z",
+  };
+
+  it("maps reminder_opt_out=true onto reminderOptOut", () => {
+    expect(toUserAccount({ ...PROFILE, reminder_opt_out: true }).reminderOptOut)
+      .toBe(true);
+  });
+
+  it("omits reminderOptOut when the profile has not opted out", () => {
+    const user = toUserAccount({ ...PROFILE, reminder_opt_out: false });
+    expect(user.reminderOptOut).toBeUndefined();
+    expect("reminderOptOut" in user).toBe(false);
   });
 });
 
